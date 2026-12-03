@@ -45,6 +45,13 @@ class ProjectStructureTests(unittest.TestCase):
         self.assertIsNotNone(gui.App)
         self.assertTrue(callable(gui.main))
 
+    def test_legacy_gui_entrypoint_exposes_the_same_main(self) -> None:
+        implementation = importlib.import_module("ui.main_window")
+        compatibility = importlib.import_module("daz_manager_gui")
+
+        self.assertIs(compatibility.main, implementation.main)
+        self.assertEqual(compatibility.APP_DIR, ROOT)
+
 
 if __name__ == "__main__":
     unittest.main()
