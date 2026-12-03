@@ -75,7 +75,7 @@ try:  # pantallas de alta resolución: texto nítido en Windows
 except Exception:  # noqa: BLE001
     pass
 
-APP_DIR = Path(__file__).resolve().parent
+APP_DIR = Path(__file__).resolve().parents[1]  # raíz del proyecto
 DEFAULT_LIB_DIR = r"C:\Users\Public\Documents"
 MAX_TREE_FILES = 3000
 

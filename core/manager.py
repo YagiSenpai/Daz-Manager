@@ -32,7 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent
+APP_DIR = Path(__file__).resolve().parents[1]  # raíz del proyecto
 DATA_DIR = APP_DIR / "daz_manager_datos"
 CONFIG = DATA_DIR / "config.json"
 BASELINE = DATA_DIR / "base.json"

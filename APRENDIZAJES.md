@@ -193,7 +193,7 @@ En los 4 productos analizados, todo lo que un archivo de usuario referencia est�
 |---|---|---|
 | Lenguaje | Python. | Acordado. |
 | Interfaz | **PySide6** (Qt) si hace falta; tkinter sigue siendo la opción ligera. | Aprobado de forma condicional («de ser necesario»). Decidir al prototipar el explorador con miniaturas. |
-| Estructura del código | Separar lógica (`core/`, sin interfaz) y ventana (`ui/`). | Propuesto. |
+| Estructura del código | Separar lógica (`core/`, sin interfaz) y ventana (`ui/`). | Implementada en `refactor/fase-1-estructura`; los archivos de la raíz se conservan como adaptadores compatibles. |
 | Número de librerías | Una sola en el uso real; la transferencia entre librerías sigue en la especificación. | Acordado. |
 | Organización y personalización | **En pausa** por petición de la persona usuaria (2026-12-03). No implementar todavía. | Acordado. |
 | Muestras | Subir ZIP ligeros al repositorio (en una carpeta `muestras/`). | Acordado. |
