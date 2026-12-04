@@ -41,7 +41,16 @@ Este registro documenta las iteraciones principales, los problemas detectados y 
 - La reducción/restauración interna de texturas actualiza los hashes del diario y no adelanta BASE en productos de prueba.
 - La interfaz PySide6 utiliza el nuevo flujo para instalar, conservar y desinstalar productos.
 
-**Validación automatizada:** CI de Windows/Python 3.12 aprobada; compilación y 38 pruebas correctas. Incluye los cuatro ZIP de assets versionados, pruebas de respaldo fallido, rollback de escritura parcial, conflictos, archivos compartidos y conexión con la GUI.
+**Validación automatizada anterior:** CI de Windows/Python 3.12 aprobada; compilación y 38 pruebas correctas. Esa ejecución correspondía al código anterior a los últimos ajustes visuales; el número final de pruebas se actualizará tras la nueva CI. La suite actual usa ZIP sintéticos y cubre respaldo fallido, rollback de escritura parcial, conflictos, archivos compartidos y conexión con la GUI.
+
+### Ajustes de interfaz y mantenimiento del repositorio
+
+- El nombre comercial del producto se muestra en la interfaz cuando existe en `Supplement.dsx` o en `Runtime/Support/*.dsx`; los identificadores internos permanecen como claves para las operaciones.
+- Los árboles quedan contraídos por defecto y se expanden manualmente.
+- Las pestañas son reorganizables y el orden queda guardado en la configuración local. El orden inicial conserva la prioridad funcional de las cinco secciones.
+- Productos prioriza «En prueba», luego «Conservado» y, por último, registros históricos sin estado.
+- Se añaden iconos estándar sencillos que acompañan los títulos.
+- Se retiran del repositorio archivos de estado de una biblioteca concreta, archivos de inventario, paquetes DAZ reales usados como muestras, la librería sombra, una instantánea duplicada con bytecode y lanzadores redundantes. Los tests usan paquetes sintéticos generados en memoria temporal.
 
 Esta iteración sigue en revisión y no representa una Release oficial. Falta probar la instalación y restauración en una biblioteca DAZ real, además de validar junctions y paquetes DAZ de distintos tipos. Los respaldos se conservan vinculados al manifiesto de cada instalación.
 
