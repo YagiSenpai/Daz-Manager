@@ -374,7 +374,7 @@ La siguiente fase debe cubrir al menos estos casos:
 36. Árbol de productos: todos los nodos deben iniciar contraídos y permanecer así hasta la expansión manual.
 37. Pestañas: deben poder moverse, recordar el orden elegido y mantener las acciones funcionales aunque cambien de posición.
 38. Lista Productos: el estado «En prueba» debe tener prioridad sobre «Conservado» y los registros antiguos sin estado; dentro de cada grupo se usa el nombre comercial.
-39. Iconos de pestaña: deben ser simples, visibles y acompañar las etiquetas de texto sin reemplazarlas.
+39. Iconos: deben limitarse a las cinco pestañas superiores; los botones de acción permanecen sin iconos y conservan sus etiquetas. Las miniaturas de assets siguen siendo vistas previas.
 40. Instalación manual: el nombre comercial se debe extraer de los metadatos DSX de Runtime/Support cuando estén disponibles.
 
 ## 10. Ajustes recientes de interfaz y mantenimiento
@@ -384,7 +384,8 @@ La siguiente fase debe cubrir al menos estos casos:
 - Los árboles ya no ejecutan una expansión automática al cargarse. Los productos y carpetas permanecen contraídos hasta la intervención del usuario.
 - Las pestañas admiten arrastrar y soltar; el orden se conserva en la configuración local. La navegación interna utiliza la referencia a cada pestaña, no una posición fija.
 - La prioridad predeterminada de Productos es: En prueba, Conservado y registros históricos sin estado. Cada grupo se ordena por nombre comercial.
-- Se añadieron iconos estándar sencillos a las cinco pestañas, manteniendo sus etiquetas.
+- Los iconos de navegación se limitan a las cinco pestañas superiores. Se retiraron de los botones de acción.
+- Se documentaron temas alternativos y familias de iconos para evaluarlos antes de modificar el tema activo.
 - Se retiraron del repositorio las bases, los registros de una biblioteca particular, informes, paquetes DAZ de muestra, copia de la biblioteca sombra y una instantánea duplicada/compilada. La carpeta `daz_manager_datos/` se genera localmente y está excluida de Git. Las pruebas usan ZIP sintéticos temporales.
 - Se conserva el código histórico Tkinter, los tests, los documentos técnicos y el lanzador actual de respaldo. No se elimina código que siga requerido por compatibilidad.
 
