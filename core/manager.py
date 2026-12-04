@@ -1272,6 +1272,633 @@ def install_entries(lib, zpath, items, max_side=None, workers=3):
     return res
 
 
+
+class InstallationTransactionError(RuntimeError):
+    """La instalación falló; indica si la reversión pudo completarse."""
+
+
+def _installation_manifest_path(installation_id):
+    try:
+        normalized = uuid.UUID(str(installation_id)).hex
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Identificador de instalación no válido.") from exc
+    return INSTALLATIONS / normalized / "manifest.json"
+
+
+def _load_installation_manifest(installation_id):
+    path = _installation_manifest_path(installation_id)
+    if not path.is_file():
+        raise FileNotFoundError(f"No se encontró el manifiesto de instalación: {installation_id}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("schema") != 1 or data.get("id") != path.parent.name:
+        raise ValueError("El manifiesto de instalación tiene una versión o identidad no válida.")
+    return path, data
+
+
+def _save_installation_manifest(path, data):
+    data["updated_at"] = datetime.now().isoformat(timespec="seconds")
+    _atomic_write_json(path, data)
+
+
+def _validated_install_target(lib, rel):
+    parts = _zip_safe_parts(rel)
+    if not parts:
+        raise InstallationTransactionError(f"Ruta de destino no válida: {rel!r}.")
+    normalized = "/".join(parts)
+    dst = target(lib, normalized)
+    if dst is None:
+        raise InstallationTransactionError(f"La ruta sale de la biblioteca: {rel!r}.")
+
+    root = Path(lib).resolve()
+    current = root
+    for part in parts:
+        current = current / part
+        junction_check = getattr(current, "is_junction", None)
+        if current.is_symlink() or (junction_check and junction_check()):
+            raise InstallationTransactionError(
+                f"La ruta contiene un enlace o punto de reanálisis y no se modificará: {rel!r}."
+            )
+    return normalized, dst
+
+
+def _zip_member_sha256(archive, info):
+    digest = hashlib.sha256()
+    size = 0
+    with archive.open(info, "r") as stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            size += len(chunk)
+            digest.update(chunk)
+    if size != info.file_size:
+        raise InstallationTransactionError(
+            f"El tamaño leído de {info.filename!r} no coincide con el índice ZIP."
+        )
+    return size, digest.hexdigest()
+
+
+def _write_zip_member_temp(archive, info, dst, rel, max_side, installation_id):
+    """Escribe y verifica un temporal junto al destino; todavía no lo publica."""
+    tmp = dst.with_name(dst.name + ".dazmgr-" + installation_id + ".tmp")
+    data, reduction = None, None
+    if max_side and is_texture(rel) and have_pillow():
+        try:
+            original = archive.read(info)
+            reduced = reduce_image(original, os.path.splitext(rel)[1], max_side)
+            if reduced and len(reduced[0]) < len(original):
+                data, reduction = reduced[0], (*reduced[1], *reduced[2])
+        except Exception:  # noqa: BLE001
+            data, reduction = None, None
+
+    try:
+        with open(lp(tmp), "xb") as output:
+            if data is not None:
+                output.write(data)
+            else:
+                with archive.open(info, "r") as source:
+                    shutil.copyfileobj(source, output, 1024 * 1024)
+            output.flush()
+            os.fsync(output.fileno())
+        installed_size, installed_hash = _sha256_file(tmp)
+        return tmp, installed_size, installed_hash, info.file_size, reduction
+    except Exception:
+        try:
+            os.remove(lp(tmp))
+        except OSError:
+            pass
+        raise
+
+
+def _remove_product_record_for_installation(installation_id):
+    for name, data in load_products().items():
+        if data.get("instalacion_id") != installation_id:
+            continue
+        path = data.get("_path")
+        if path and path.is_file():
+            current = json.loads(path.read_text(encoding="utf-8"))
+            if current.get("instalacion_id") == installation_id:
+                path.unlink()
+        return name
+    return None
+
+
+def _rollback_installation_data(lib, manifest_path, manifest, remove_product_record=False):
+    """Revierte solo escrituras que todavía coinciden con el hash registrado."""
+    products = load_products()
+    current_install_id = manifest["id"]
+    current_product = next(
+        (name for name, data in products.items()
+         if data.get("instalacion_id") == current_install_id),
+        None,
+    )
+    shared_owners = {}
+    for name, data in products.items():
+        if name == current_product:
+            continue
+        for rel in data.get("archivos", []):
+            shared_owners.setdefault(rel.casefold(), []).append(name)
+
+    result = {"restaurados": [], "eliminados": [], "compartidos": [], "conflictos": []}
+    entries = manifest.get("files", [])
+    for item in reversed(entries):
+        state = item.get("status")
+        if state not in ("committing", "installed", "replaced"):
+            continue
+
+        rel = item.get("rel")
+        if not rel:
+            result["conflictos"].append("(entrada sin ruta)")
+            continue
+        owners = shared_owners.get(rel.casefold(), [])
+        if owners:
+            item["status"] = "shared_preserved"
+            item["shared_with"] = sorted(owners)
+            result["compartidos"].append((rel, sorted(owners)))
+            _save_installation_manifest(manifest_path, manifest)
+            continue
+
+        try:
+            _normal_rel, dst = _validated_install_target(lib, rel)
+            installed_hash = item.get("installed_sha256")
+            original = item.get("original") or {}
+            backup_rel = original.get("backup")
+            backup = None
+            if backup_rel:
+                safe_backup_parts = _zip_safe_parts(backup_rel)
+                if not safe_backup_parts:
+                    raise InstallationTransactionError(
+                        f"Ruta de respaldo inválida para {rel!r}."
+                    )
+                backup = manifest_path.parent.joinpath("backups", *safe_backup_parts)
+                if not backup.is_file():
+                    raise InstallationTransactionError(
+                        f"No se encuentra el respaldo original de {rel!r}."
+                    )
+                backup_size, backup_hash = _sha256_file(backup)
+                if (
+                    backup_size != original.get("size")
+                    or backup_hash != original.get("sha256")
+                ):
+                    raise InstallationTransactionError(
+                        f"El respaldo de {rel!r} no supera la verificación de integridad."
+                    )
+
+            exists = dst.exists()
+            current_hash = None
+            if exists:
+                if not dst.is_file():
+                    raise InstallationTransactionError(
+                        f"El destino dejó de ser un archivo regular: {rel!r}."
+                    )
+                current_size, current_hash = _sha256_file(dst)
+
+            if state == "committing" and backup and current_hash == original.get("sha256"):
+                item["status"] = "rolled_back"
+                _save_installation_manifest(manifest_path, manifest)
+                continue
+
+            if exists and current_hash != installed_hash:
+                raise InstallationTransactionError(
+                    f"{rel}: el archivo fue modificado externamente; se conservó sin cambios."
+                )
+
+            if backup:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                restore_tmp = dst.with_name(
+                    dst.name + ".dazmgr-restore-" + current_install_id + ".tmp"
+                )
+                try:
+                    shutil.copy2(lp(backup), lp(restore_tmp))
+                    restore_size, restore_hash = _sha256_file(restore_tmp)
+                    if (
+                        restore_size != original.get("size")
+                        or restore_hash != original.get("sha256")
+                    ):
+                        raise InstallationTransactionError(
+                            f"No se pudo verificar la copia temporal de {rel!r}."
+                        )
+                    os.replace(lp(restore_tmp), lp(dst))
+                finally:
+                    try:
+                        os.remove(lp(restore_tmp))
+                    except OSError:
+                        pass
+                final_size, final_hash = _sha256_file(dst)
+                if (
+                    final_size != original.get("size")
+                    or final_hash != original.get("sha256")
+                ):
+                    raise InstallationTransactionError(
+                        f"La restauración de {rel!r} no superó la verificación final."
+                    )
+                result["restaurados"].append(rel)
+            elif exists:
+                os.remove(lp(dst))
+                result["eliminados"].append(rel)
+            else:
+                # El archivo nuevo ya no existe; o el destino fue retirado antes de commit.
+                if state == "installed":
+                    result["eliminados"].append(rel)
+
+            item["status"] = "rolled_back"
+            _save_installation_manifest(manifest_path, manifest)
+        except Exception as exc:  # noqa: BLE001
+            result["conflictos"].append(f"{rel}: {type(exc).__name__}: {exc}")
+            _save_installation_manifest(manifest_path, manifest)
+
+    # Solo se limpian directorios creados por esta operación y que sigan vacíos.
+    for rel_dir in sorted(
+        manifest.get("created_dirs", []),
+        key=lambda value: value.count("/"),
+        reverse=True,
+    ):
+        parts = _zip_safe_parts(rel_dir)
+        if not parts:
+            continue
+        folder = Path(lib).resolve().joinpath(*parts)
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
+
+    if result["conflictos"]:
+        manifest["status"] = "rollback_incomplete"
+    else:
+        manifest["status"] = "rolled_back"
+        if remove_product_record:
+            _remove_product_record_for_installation(current_install_id)
+    manifest["rollback"] = result
+    _save_installation_manifest(manifest_path, manifest)
+    return result
+
+
+def rollback_installation(lib, installation_id, remove_product_record=False):
+    """Restaura los originales y retira los archivos propios aún intactos."""
+    manifest_path, manifest = _load_installation_manifest(installation_id)
+    if manifest.get("status") == "rolled_back":
+        if remove_product_record:
+            _remove_product_record_for_installation(manifest["id"])
+        return manifest.get("rollback") or {
+            "restaurados": [], "eliminados": [], "compartidos": [], "conflictos": []
+        }
+    return _rollback_installation_data(
+        lib, manifest_path, manifest, remove_product_record=remove_product_record
+    )
+
+
+def install_package_transaction(
+    lib, zpath, items, product_name, origin, extra=None, overwrite=False, max_side=None
+):
+    """Instala un ZIP como operación reversible con respaldo selectivo y diario.
+
+    items: iterable de (ruta_relativa, entrada_zip, estado_vista_previa).
+    La BASE no se modifica aquí: solo se actualiza al aceptar el producto.
+    """
+    ensure_dirs()
+    installation_id = uuid.uuid4().hex
+    transaction_dir = INSTALLATIONS / installation_id
+    manifest_path = transaction_dir / "manifest.json"
+    transaction_dir.mkdir(parents=True, exist_ok=False)
+
+    manifest = {
+        "schema": 1,
+        "id": installation_id,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "updated_at": datetime.now().isoformat(timespec="seconds"),
+        "status": "preparing",
+        "zip": str(Path(zpath).resolve()),
+        "zip_nombre": Path(zpath).name,
+        "zip_sha256": None,
+        "product_name": product_name,
+        "origin": origin,
+        "metadata": extra or {},
+        "files": [],
+        "created_dirs": [],
+    }
+
+    saved_product_name = None
+    try:
+        manifest["zip_sha256"] = _sha256_file(zpath)[1]
+        records, seen_rel, seen_entry = [], set(), set()
+        with zipfile.ZipFile(zpath, "r") as archive:
+            infos = archive.infolist()
+            by_name = {}
+            for info in infos:
+                by_name.setdefault(info.filename, []).append(info)
+
+            for raw_item in items:
+                if isinstance(raw_item, dict):
+                    rel, entry, planned = (
+                        raw_item.get("rel"), raw_item.get("entry"), raw_item.get("state")
+                    )
+                else:
+                    rel, entry, planned = raw_item
+                normalized, dst = _validated_install_target(lib, rel)
+                key = normalized.casefold()
+                if key in seen_rel:
+                    raise InstallationTransactionError(
+                        f"El plan contiene destinos duplicados: {normalized!r}."
+                    )
+                seen_rel.add(key)
+                if entry in seen_entry:
+                    raise InstallationTransactionError(
+                        f"El plan referencia dos veces la entrada ZIP {entry!r}."
+                    )
+                seen_entry.add(entry)
+                matches = by_name.get(entry, [])
+                if len(matches) != 1 or matches[0].is_dir():
+                    raise InstallationTransactionError(
+                        f"La entrada {entry!r} no existe de forma única en el ZIP."
+                    )
+                info = matches[0]
+                _zip_parts = _zip_safe_parts(_zip_fix_name(info))
+                if not _zip_parts:
+                    raise InstallationTransactionError(
+                        f"La ruta de origen dentro del ZIP no es segura: {entry!r}."
+                    )
+                source_size, source_hash = _zip_member_sha256(archive, info)
+                record = {
+                    "rel": normalized,
+                    "entry": entry,
+                    "planned": planned,
+                    "status": "planned",
+                    "source_size": source_size,
+                    "source_sha256": source_hash,
+                    "original": None,
+                    "installed_size": None,
+                    "installed_sha256": None,
+                    "reduction": None,
+                }
+
+                exists = dst.exists()
+                if exists and not dst.is_file():
+                    raise InstallationTransactionError(
+                        f"El destino existe pero no es un archivo regular: {normalized!r}."
+                    )
+                current = _sha256_file(dst) if exists else None
+
+                if planned == "same" and exists:
+                    record["status"] = "identical"
+                    record["current_size"], record["current_sha256"] = current
+                elif planned == "diff" and not overwrite and exists:
+                    record["status"] = "omitted"
+                    record["current_size"], record["current_sha256"] = current
+                elif exists and current == (source_size, source_hash):
+                    record["status"] = "identical"
+                    record["current_size"], record["current_sha256"] = current
+                elif exists and planned == "new":
+                    raise InstallationTransactionError(
+                        f"{normalized}: apareció un archivo diferente después del análisis. "
+                        "Vuelve a analizar el ZIP antes de instalar."
+                    )
+                elif exists and planned == "diff" and not overwrite:
+                    record["status"] = "omitted"
+                    record["current_size"], record["current_sha256"] = current
+                elif exists:
+                    if planned not in ("diff", "same"):
+                        raise InstallationTransactionError(
+                            f"{normalized}: el destino cambió desde el análisis y no fue autorizado "
+                            "para sobrescritura."
+                        )
+                    record["status"] = "replaced"
+                    record["original"] = {
+                        "size": current[0],
+                        "sha256": current[1],
+                        "backup": normalized,
+                    }
+                else:
+                    record["status"] = "installed"
+                records.append(record)
+
+            manifest["files"] = records
+            manifest["status"] = "backing_up"
+            _save_installation_manifest(manifest_path, manifest)
+
+            # Fase 1: todos los respaldos selectivos deben quedar verificados.
+            for record in records:
+                if record["status"] != "replaced":
+                    continue
+                normalized, dst = _validated_install_target(lib, record["rel"])
+                original = record["original"]
+                backup = transaction_dir / "backups" / Path(*normalized.split("/"))
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                before = _sha256_file(dst)
+                if before != (original["size"], original["sha256"]):
+                    raise InstallationTransactionError(
+                        f"{normalized}: cambió antes de crear el respaldo."
+                    )
+                shutil.copy2(lp(dst), lp(backup))
+                backup_size, backup_hash = _sha256_file(backup)
+                after = _sha256_file(dst)
+                if (
+                    (backup_size, backup_hash) != before
+                    or after != before
+                ):
+                    raise InstallationTransactionError(
+                        f"No se pudo crear y verificar el respaldo de {normalized!r}."
+                    )
+                record["original"]["backup"] = normalized
+                record["status"] = "backed_up"
+                _save_installation_manifest(manifest_path, manifest)
+
+            # No se escribe en la biblioteca hasta que todos los respaldos estén listos.
+            manifest["status"] = "installing"
+            _save_installation_manifest(manifest_path, manifest)
+            for record in records:
+                if record["status"] not in ("installed", "backed_up", "replaced"):
+                    continue
+                normalized, dst = _validated_install_target(lib, record["rel"])
+                original = record.get("original") or {}
+                if original:
+                    if not dst.is_file() or _sha256_file(dst) != (
+                        original.get("size"), original.get("sha256")
+                    ):
+                        raise InstallationTransactionError(
+                            f"{normalized}: el original cambió después del respaldo; se aborta."
+                        )
+                elif dst.exists():
+                    raise InstallationTransactionError(
+                        f"{normalized}: apareció un destino nuevo durante la instalación."
+                    )
+
+                # Registrar las carpetas que esta operación tendría que crear.
+                root = Path(lib).resolve()
+                missing_dirs = []
+                parent = dst.parent
+                while parent != root and not parent.exists():
+                    missing_dirs.append(parent)
+                    parent = parent.parent
+                for folder in reversed(missing_dirs):
+                    relative_dir = folder.relative_to(root).as_posix()
+                    if relative_dir not in manifest["created_dirs"]:
+                        manifest["created_dirs"].append(relative_dir)
+                if missing_dirs:
+                    _save_installation_manifest(manifest_path, manifest)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+
+                with zipfile.ZipFile(zpath, "r") as source_archive:
+                    info = source_archive.getinfo(record["entry"])
+                    tmp, installed_size, installed_hash, original_size, reduction = (
+                        _write_zip_member_temp(
+                            source_archive, info, dst, normalized, max_side, installation_id
+                        )
+                    )
+                was_replaced = bool(original)
+                record["installed_size"] = installed_size
+                record["installed_sha256"] = installed_hash
+                record["reduction"] = list(reduction) if reduction else None
+                record["status"] = "committing"
+                _save_installation_manifest(manifest_path, manifest)
+                try:
+                    os.replace(lp(tmp), lp(dst))
+                finally:
+                    try:
+                        os.remove(lp(tmp))
+                    except OSError:
+                        pass
+                if _sha256_file(dst) != (installed_size, installed_hash):
+                    raise InstallationTransactionError(
+                        f"La verificación del archivo instalado falló: {normalized!r}."
+                    )
+                record["status"] = "replaced" if was_replaced else "installed"
+                _save_installation_manifest(manifest_path, manifest)
+
+        owned = [
+            record["rel"] for record in records
+            if record["status"] in ("installed", "replaced")
+        ]
+        identical = [
+            record["rel"] for record in records if record["status"] == "identical"
+        ]
+        omitted = [
+            record["rel"] for record in records if record["status"] == "omitted"
+        ]
+        written_records = [
+            record for record in records if record["status"] in ("installed", "replaced")
+        ]
+        if not owned:
+            manifest["status"] = "no_changes"
+            _save_installation_manifest(manifest_path, manifest)
+            return {
+                "instalacion_id": installation_id,
+                "nombre": None,
+                "escritos": [],
+                "identicos": identical,
+                "omitidos": omitted,
+                "reemplazados": [],
+                "errores": [],
+                "reducidas": 0,
+                "ahorro": 0,
+                "tam": 0,
+                "manifest": str(manifest_path),
+            }
+
+        result_extra = dict(extra or {})
+        result_extra.update({
+            "instalacion_id": installation_id,
+            "identicos": identical,
+            "omitidos": omitted,
+            "estado": "prueba",
+            "archivo_hashes": {
+                record["rel"]: {
+                    "sha256": record["installed_sha256"],
+                    "tamano": record["installed_size"],
+                }
+                for record in written_records
+            },
+        })
+        saved_product_name = save_product(product_name, owned, origin, result_extra)
+        manifest["product_name"] = saved_product_name
+        manifest["status"] = "prueba"
+        _save_installation_manifest(manifest_path, manifest)
+
+        reduced_records = [record for record in written_records if record.get("reduction")]
+        original_bytes = sum(record["source_size"] for record in reduced_records)
+        installed_bytes = sum(record["installed_size"] for record in reduced_records)
+        return {
+            "instalacion_id": installation_id,
+            "nombre": saved_product_name,
+            "escritos": owned,
+            "identicos": identical,
+            "omitidos": omitted,
+            "reemplazados": [
+                record["rel"] for record in written_records if record["status"] == "replaced"
+            ],
+            "errores": [],
+            "reducidas": len(reduced_records),
+            "ahorro": max(0, original_bytes - installed_bytes),
+            "tam": sum(record["installed_size"] for record in written_records),
+            "manifest": str(manifest_path),
+        }
+    except Exception as exc:  # noqa: BLE001
+        rollback_note = ""
+        try:
+            if manifest_path.is_file():
+                path, saved_manifest = _load_installation_manifest(installation_id)
+                rollback = _rollback_installation_data(
+                    lib, path, saved_manifest, remove_product_record=True
+                )
+                if rollback["conflictos"]:
+                    rollback_note = (
+                        " La reversión no pudo completarse en todos los archivos; "
+                        "se conservaron los que tenían cambios externos: "
+                        + "; ".join(rollback["conflictos"][:3])
+                    )
+                else:
+                    rollback_note = " Los cambios de esta operación fueron revertidos."
+        except Exception as rollback_exc:  # noqa: BLE001
+            rollback_note = (
+                " No se pudo completar la reversión automática: "
+                f"{type(rollback_exc).__name__}: {rollback_exc}"
+            )
+        raise InstallationTransactionError(
+            f"{type(exc).__name__}: {exc}.{rollback_note} "
+            f"Identificador de operación: {installation_id}."
+        ) from exc
+
+
+def accept_product(lib, product_name):
+    """Confirma un producto en prueba y solo entonces actualiza BASE."""
+    products = load_products()
+    data = products.get(product_name)
+    if data is None:
+        raise KeyError(f"No existe el producto registrado: {product_name}")
+    if data.get("estado") == "conservado":
+        return False
+
+    installation_id = data.get("instalacion_id")
+    manifest_path, manifest = (None, None)
+    if installation_id:
+        manifest_path, manifest = _load_installation_manifest(installation_id)
+        if manifest.get("status") not in ("prueba", "accepting", "conservado"):
+            raise InstallationTransactionError(
+                f"El estado de la instalación no permite conservar el producto: "
+                f"{manifest.get('status')}."
+            )
+        manifest["status"] = "accepting"
+        _save_installation_manifest(manifest_path, manifest)
+
+    baseline = load_baseline()
+    if baseline is not None:
+        updated = dict(baseline)
+        for rel in data.get("archivos", []):
+            dst = target(lib, rel)
+            if not dst or not dst.is_file():
+                continue
+            stat_result = os.stat(lp(dst))
+            updated[rel.casefold()] = (rel, stat_result.st_size, stat_result.st_mtime_ns)
+        save_baseline(updated)
+
+    accepted_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    update_product(product_name, estado="conservado", conservado=accepted_at)
+    if manifest_path is not None:
+        manifest["status"] = "conservado"
+        manifest["conservado"] = accepted_at
+        _save_installation_manifest(manifest_path, manifest)
+    return True
+
+
 def zip_texture_dims(zpath, entries):
     """[(rel, ancho, alto, tamaño)] de las texturas de un ZIP (solo lee cabeceras)."""
     out = []
