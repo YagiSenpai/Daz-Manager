@@ -1,6 +1,6 @@
 # Daz Manager — acuerdos funcionales y plan técnico
 
-**Fecha de consolidación:** 3 de diciembre de 2026  
+**Fecha de consolidación:** 4 de diciembre de 2026  
 **Documento de referencia para continuar el desarrollo**  
 **Repositorio:** [YagiSenpai/Daz-Manager](https://github.com/YagiSenpai/Daz-Manager)  
 **Rama revisada:** main  
@@ -278,7 +278,7 @@ En la rama de trabajo `fix/dsx-root-manifest-handling` se incorporó una primera
 - Acciones, destinos, elementos o atributos de plataforma/arquitectura no soportados bloquean el análisis del paquete. No se ejecutan comandos ni se emulan acciones de DIM.
 - Supplement.dsx se lee solo desde la raíz y se extraen ProductName, ProductStoreIDX, ProductFileGuid, InstallTypes y ProductTags. Manifest.dsx aporta GlobalID.
 - Los campos suplementarios obtenidos se guardan junto al registro del producto instalado.
-- La suite incluye análisis de solo lectura de los cuatro ZIP de assets versionados en el repositorio: Character_ligero, Cloth_ligero, Hair_ligero y Pose_ligero.
+- La suite genera ZIP sintéticos temporales para cubrir las estructuras de paquetes Character, Clothing, Hair y Pose. No se versionan ni redistribuyen paquetes reales de terceros.
 
 La documentación de Package Manifest de DAZ está marcada como WIP. Esta implementación es deliberadamente limitada: no representa compatibilidad completa con DIM y todavía debe verificarse con paquetes DAZ reales de distintas estructuras antes de ampliar su soporte.
 ### 8.2. Respaldo antes de reemplazar
@@ -360,7 +360,7 @@ La siguiente fase debe cubrir al menos estos casos:
 22. Manifiestos raíz duplicados, XML malformado, DTD/ENTITY, rutas ausentes o destinos duplicados: debe bloquearse el análisis sin modificar la biblioteca.
 23. Manifest.dsx con referencias relativas a Content, con o sin carpeta envoltorio: cada referencia válida debe resolverse a la ruta final correcta.
 24. Supplement.dsx con InstallTypes=Software, Plugin o un tipo desconocido: debe bloquearse antes de instalar contenido en la biblioteca.
-25. Los ZIP de muestra versionados deben poder analizarse sin extraer archivos ni modificar una biblioteca.
+25. Los ZIP sintéticos de prueba deben poder analizarse sin extraer archivos ni modificar una biblioteca.
 26. Fallo en la creación/verificación de un respaldo: ningún archivo del paquete debe haberse escrito en la biblioteca.
 27. Fallo al publicar un archivo después de instalar otros del mismo ZIP: debe revertirse la operación completa.
 28. Archivo modificado externamente después de instalar: el rollback debe conservarlo, informar del conflicto y mantener el registro.
@@ -368,8 +368,27 @@ La siguiente fase debe cubrir al menos estos casos:
 30. Producto en prueba: instalar y reducir/restaurar texturas no debe cambiar BASE; solo «Conservar» actualiza BASE.
 31. Producto ya conservado: al desinstalar, deben restaurarse originales y ajustarse BASE al estado recuperado.
 32. Transformación de textura realizada por Daz Manager: debe actualizar el hash del diario para que siga siendo reversible.
+33. Nombre comercial disponible en Supplement.dsx raíz: debe ser el nombre visible en la lista de productos y sus acciones, sin sustituir la clave interna del registro.
+34. Si falta Supplement.dsx o ProductName, debe intentarse recuperar el nombre desde Runtime/Support/*.dsx, dentro de Content/Runtime/Support o Runtime/Support.
+35. Producto registrado sin nombre comercial: debe mantener el nombre histórico como alternativa legible.
+36. Árbol de productos: todos los nodos deben iniciar contraídos y permanecer así hasta la expansión manual.
+37. Pestañas: deben poder moverse, recordar el orden elegido y mantener las acciones funcionales aunque cambien de posición.
+38. Lista Productos: el estado «En prueba» debe tener prioridad sobre «Conservado» y los registros antiguos sin estado; dentro de cada grupo se usa el nombre comercial.
+39. Iconos de pestaña: deben ser simples, visibles y acompañar las etiquetas de texto sin reemplazarlas.
+40. Instalación manual: el nombre comercial se debe extraer de los metadatos DSX de Runtime/Support cuando estén disponibles.
 
-## 10. Orden recomendado para la siguiente fase
+## 10. Ajustes recientes de interfaz y mantenimiento
+
+- La lista Productos usa `nombre_comercial` como etiqueta visible, con fallback al nombre histórico. La clave interna del producto permanece intacta para conservar compatibilidad con registros y manifiestos existentes.
+- El nombre se obtiene primero de Supplement.dsx de la raíz del ZIP y, cuando no está disponible, de los metadatos DSX instalados bajo Runtime/Support. La detección manual utiliza el mismo extractor.
+- Los árboles ya no ejecutan una expansión automática al cargarse. Los productos y carpetas permanecen contraídos hasta la intervención del usuario.
+- Las pestañas admiten arrastrar y soltar; el orden se conserva en la configuración local. La navegación interna utiliza la referencia a cada pestaña, no una posición fija.
+- La prioridad predeterminada de Productos es: En prueba, Conservado y registros históricos sin estado. Cada grupo se ordena por nombre comercial.
+- Se añadieron iconos estándar sencillos a las cinco pestañas, manteniendo sus etiquetas.
+- Se retiraron del repositorio las bases, los registros de una biblioteca particular, informes, paquetes DAZ de muestra, copia de la biblioteca sombra y una instantánea duplicada/compilada. La carpeta `daz_manager_datos/` se genera localmente y está excluida de Git. Las pruebas usan ZIP sintéticos temporales.
+- Se conserva el código histórico Tkinter, los tests, los documentos técnicos y el lanzador actual de respaldo. No se elimina código que siga requerido por compatibilidad.
+
+## 11. Orden recomendado para la siguiente fase
 
 El análisis DSX, el respaldo selectivo, el diario por instalación, la reversión y la conexión básica con la GUI están implementados en la rama de trabajo y pasan las pruebas automatizadas actuales. Antes de considerar Release, el trabajo pendiente es:
 
@@ -382,7 +401,7 @@ El análisis DSX, el respaldo selectivo, el diario por instalación, la reversi�
 
 No se deben realizar refactorizaciones extensas ni cambios cosméticos sin necesidad. Cada modificación debe estar justificada por uno de los requisitos anteriores, tener pruebas y conservar las funciones que ya se acordó mantener.
 
-## 11. Documentación oficial DAZ consultada
+## 12. Documentación oficial DAZ consultada
 
 Estas páginas se utilizaron para establecer la distinción entre manifiestos de paquete, suplementos, manifiestos generados por DIM y metadatos de DAZ Studio. Algunas páginas oficiales se presentan como documentación en desarrollo; los ejemplos de paquetes reales también deben verificarse durante la implementación.
 
@@ -395,11 +414,11 @@ Estas páginas se utilizaron para establecer la distinción entre manifiestos de
 
 ---
 
-## 12. Notas para continuar en otro chat
+## 13. Notas para continuar en otro chat
 
 - Este documento es el punto de partida funcional y técnico. Debe leerse antes de proponer cambios.
 - El objetivo inmediato sigue siendo un instalador fiable y simple, no un organizador avanzado de assets.
 - La GUI debe conservar las funciones originales que se quieren probar y mantener Dracula UI.
 - El código debe examinarse con cuidado antes de cambiarlo; no se deben asumir causas de errores que todavía no se hayan reproducido.
-- El usuario descarga el proyecto desde GitHub mediante **Code → Download ZIP** y no utiliza Git localmente. Las instrucciones de actualización deben adaptarse a ese flujo.
+- El usuario descarga el proyecto desde GitHub mediante **Code → Download ZIP** y no utiliza Git localmente. En cada iteración se debe proporcionar un enlace ZIP actualizado de la rama de trabajo y recordar que `daz_manager_datos/` local no debe sobrescribirse.
 - Cuando se alcance una versión candidata a Release, debe revisarse el conjunto completo, ejecutar las pruebas y publicar únicamente lo que sea necesario y esté verificado.
