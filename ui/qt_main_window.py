@@ -448,7 +448,7 @@ class LocationsDialog(QDialog):
             chunks.append(f'<p style="color:{CYAN};font-weight:bold;font-size:11pt;">{html.escape(name)}</p>')
             if extra:
                 chunks.append(f'<p style="color:{YELLOW};">{html.escape(extra)}</p>')
-            chunks.append('<p style="color:{COMMENT};">Búscalo en Daz Studio, pestaña Content Library:</p>')
+            chunks.append(f'<p style="color:{COMMENT};">Búscalo en Daz Studio, pestaña Content Library:</p>')
             views = dm.daz_view(rels)
             for view in views[:6]:
                 path_text = dm.daz_path(lib_name, view["ruta"])
