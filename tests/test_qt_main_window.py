@@ -391,8 +391,21 @@ class QtMainWindowTests(unittest.TestCase):
 
     def test_product_list_uses_commercial_names_and_prioritizes_trial_state(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
-            window = DazManagerWindow(library=Path(folder), persist_library=False)
+            library = Path(folder)
+            support = library / "Runtime" / "Support" / "DAZ_3D_12345_Internal_Name.dsx"
+            support.parent.mkdir(parents=True)
+            support.write_text(
+                '<Metadata><Product VALUE="Commercial DSX"/></Metadata>',
+                encoding="utf-8",
+            )
+            window = DazManagerWindow(library=library, persist_library=False)
             products = {
+                "old-dsx-record": {
+                    "nombre": "old-dsx-record",
+                    "fecha": "2026-11-30 10:00",
+                    "estado": None,
+                    "archivos": ["Runtime/Support/DAZ_3D_12345_Internal_Name.dsx"],
+                },
                 "legacy-record": {
                     "nombre": "legacy-record", "nombre_comercial": "Commercial Legacy",
                     "fecha": "2026-12-01 10:00", "estado": None, "archivos": [],
@@ -421,7 +434,12 @@ class QtMainWindowTests(unittest.TestCase):
                 ]
                 self.assertEqual(
                     [root.text(0) for root in roots],
-                    ["Commercial Trial", "Commercial Accepted", "Commercial Legacy"],
+                    [
+                        "Commercial Trial",
+                        "Commercial Accepted",
+                        "Commercial DSX",
+                        "Commercial Legacy",
+                    ],
                 )
                 self.assertEqual(
                     roots[0].data(0, Qt.ItemDataRole.UserRole),
