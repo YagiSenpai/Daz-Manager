@@ -1,158 +1,94 @@
 # Diseño de la interfaz gráfica de Daz Manager
 
-**Estado:** primera pantalla PySide6 implementada en `ui/qt_explorer.py`; revisión visual y pruebas de uso pendientes.  
-**Fecha:** 2026-12-03
+**Estado:** migración de los cinco flujos originales a PySide6 en curso.  
+**Dirección visual:** minimalista, amigable y con la paleta Dracula UI de la versión anterior.
 
-## 1. Objetivo del diseño
+## 1. Objetivo
 
-Daz Manager debe poder utilizarse sin conocimientos técnicos. La interfaz no debe obligar a aprender cómo funciona internamente DAZ Studio ni el motor de la aplicación.
+Daz Manager debe poder utilizarse sin conocimientos técnicos. La interfaz no
+debe obligar al usuario a entender términos internos de DAZ Studio ni del motor.
 
-Prioridades, en este orden:
+Prioridades:
 
 1. Que las tareas habituales se entiendan a la primera.
-2. Evitar errores y explicar claramente qué va a ocurrir antes de una operación delicada.
-3. Mantener una interfaz rápida, sencilla y con bajo consumo de memoria.
-4. Conservar acceso a las herramientas avanzadas sin mostrarlas todas de golpe.
+2. Conservar las funciones originales que ya resultan útiles.
+3. Evitar errores y explicar qué ocurrirá antes de una operación delicada.
+4. Mantener una interfaz rápida y con un consumo de memoria controlado.
+5. Mostrar opciones avanzadas solo cuando sean relevantes.
 
-La interfaz será en español. Los nombres técnicos se reservarán para detalles, informes o información secundaria cuando realmente sean necesarios.
-
-## 2. Tecnología elegida
+## 2. Tecnología y apariencia
 
 - **PySide6 con Qt Widgets.**
-- No se utilizará Qt Quick/QML para la primera versión.
-- No se añadirá un motor web a la interfaz.
-- El motor de operaciones seguirá independiente de la GUI.
+- Tema **Dracula UI**, utilizando como referencia la paleta de la GUI anterior:
+  - Fondo: `#282a36`
+  - Superficie: `#21222c`
+  - Bordes: `#44475a`
+  - Texto: `#f8f8f2`
+  - Comentarios y texto secundario: `#6272a4`
+  - Cian: `#8be9fd`
+  - Verde: `#50fa7b`
+  - Naranja: `#ffb86c`
+  - Rosa: `#ff79c6`
+  - Púrpura: `#bd93f9`
+  - Rojo: `#ff5555`
+  - Amarillo: `#f1fa8c`
+- Tipografía de referencia: Consolas, con sustitución del sistema si no está disponible.
+- No usar fondos animados, transparencias ni adornos que no ayuden a completar una tarea.
+- Mantener etiquetas descriptivas y botones con texto. No depender de iconos ambiguos.
 
-Qt Widgets encaja con una aplicación de escritorio con navegación, árboles, listas, tablas y paneles. Se utilizará el sistema Model/View de Qt para presentar bibliotecas grandes sin crear un widget individual para cada archivo.
+## 3. Secciones principales
 
-## 3. Estructura propuesta
+La GUI Qt debe migrar las cinco pestañas originales, no sustituirlas por un explorador independiente:
 
-### Navegación principal
+1. **Instalar ZIP:** seleccionar o arrastrar ZIP, analizar su contenido, comparar archivos, revisar diferencias, instalar, sobrescribir de forma recuperable o quitar archivos a cuarentena.
+2. **Detección manual:** crear/actualizar la BASE, comparar la librería, detectar nuevos archivos, conservarlos como producto o enviarlos a cuarentena.
+3. **Productos:** ver productos registrados, aceptar productos en prueba, desinstalar con protección de archivos compartidos, consultar ubicación en Content Library, verificar restos, buscar archivos, limpiar carpetas pendientes y reducir/restaurar texturas.
+4. **Cuarentena:** consultar carpetas y contenido, restaurar, eliminar definitivamente y vaciar elementos antiguos por antigüedad.
+5. **Texturas:** escanear Runtime/Textures, estimar ahorro, reducir en su ubicación y permitir cancelar la operación.
 
-Mantener pocas secciones, con nombres de acción o propósito claros:
+Los avisos de inicio sobre productos en prueba y cuarentena antigua se conservan.
 
-- **Explorar:** buscar y examinar el contenido de la biblioteca. Será la pantalla inicial.
-- **Instalar:** añadir contenido desde uno o varios ZIP.
-- **Contenido instalado:** consultar y administrar productos reconocidos.
-- **Recuperar archivos:** revisar y restaurar elementos enviados a la zona segura.
-- **Texturas:** revisar y reducir el tamaño de imágenes.
-- **Ajustes:** biblioteca seleccionada, preferencias y comportamiento de la aplicación.
+## 4. Distribución visual
 
-Los términos internos «BASE», «cuarentena» y «dependencias» no deben ser etiquetas principales. Cuando sean imprescindibles, se explicarán con palabras sencillas.
+- Barra superior: ubicación de la librería y botón para cambiarla.
+- Pestañas originales, con el mismo orden y nombres reconocibles.
+- Instrucciones breves al principio de cada sección; no bloques extensos que consuman demasiado espacio.
+- Lista/árbol central para productos y archivos.
+- Panel lateral de detalles y ubicación en Daz Studio, contextual y ocultable.
+- Barra inferior para estado, progreso y cancelación de tareas largas.
 
-### Pantalla Explorar
+## 5. Miniaturas
 
-Distribución inicial:
+Las miniaturas sirven como **pistas visuales para identificar assets**; no deben dominar la pantalla.
 
-- Barra superior: ubicación de la biblioteca, botón «Cambiar» y búsqueda.
-- Panel izquierdo: árbol de carpetas.
-- Panel central: lista compacta de assets. Cada fila muestra una miniatura pequeña como pista visual junto al nombre; el nombre y la información textual siguen siendo lo principal. No se utilizará una galería de imágenes grandes como vista predeterminada.
-- Panel de detalles: oculto hasta seleccionar un elemento; se podrá mostrar u ocultar.
-- Barra inferior: estado de la tarea actual, progreso y cancelación cuando corresponda.
+- Mantener el nombre del asset visible.
+- Usar imágenes pequeñas de referencia, no tarjetas o galerías grandes.
+- Leer la miniatura lateral `.duf.png` solo cuando el usuario seleccione un archivo compatible.
+- Si no existe miniatura, la interfaz debe seguir funcionando con el nombre y los detalles.
+- No cargar todas las miniaturas al abrir la librería.
+- La caché de miniaturas debe tener un límite explícito de memoria.
 
-La pantalla debe priorizar el contenido y no los adornos. No mostrar estadísticas, gráficos o paneles vacíos que no ayuden a completar una tarea.
+## 6. Rendimiento
 
-### Acciones y flujos
+- Mantener el motor de operaciones separado de la GUI.
+- Ejecutar análisis ZIP, escaneos, comparación de BASE y operaciones de archivos fuera del hilo de la interfaz.
+- Limitar la concurrencia de las tareas de interfaz.
+- Utilizar listas/árboles con una cantidad de elementos controlada por vista.
+- Evitar decodificar imágenes originales para mostrar vistas pequeñas.
+- Dar estados claros de espera, finalización, error y cancelación.
+- Evitar que dos operaciones de modificación de la librería se ejecuten simultáneamente.
 
-- Una acción principal claramente identificable por pantalla.
-- Las acciones secundarias aparecerán solo cuando haya una selección válida.
-- Las operaciones complejas se dividirán en pasos breves: elegir, revisar y ejecutar.
-- Antes de mover, instalar o retirar archivos, mostrar un resumen comprensible: qué se va a tocar, cuántos elementos y dónde.
-- Las acciones irreversibles deben identificarse y confirmarse con claridad.
-- Los estados vacíos deben explicar qué se puede hacer a continuación.
-- Los iconos importantes siempre irán acompañados de texto; no depender de iconos ambiguos.
+No se asumirá que Qt consume menos memoria que Tkinter. Se medirá el consumo real en el equipo de uso habitual.
 
-## 4. Apariencia
+## 7. Migración y seguridad
 
-- Diseño minimalista, ordenado y consistente.
-- Tipografía legible y tamaños cómodos.
-- Espaciado suficiente para distinguir grupos de acciones.
-- Paleta neutra con un color de acento reservado a acciones principales y estados importantes.
-- Contraste accesible y navegación completa con teclado.
-- Evitar animaciones decorativas, fondos animados, transparencias, sombras intensas y tarjetas innecesarias.
-- No se fija todavía un tema claro u oscuro obligatorio; se probará una apariencia neutral y se decidirá con el prototipo.
+- No retirar la GUI Tkinter hasta validar el reemplazo Qt.
+- Mantener la misma configuración y los datos de `daz_manager_datos/`.
+- No cambiar la lógica de instalación/desinstalación salvo que una corrección sea necesaria y esté probada.
+- Las acciones de riesgo deben conservar confirmaciones claras.
+- La sobrescritura de archivos debe continuar enviando los originales a cuarentena.
+- Los archivos compartidos por otros productos registrados deben respetarse.
 
-## 5. Rendimiento y consumo
+## 8. Validación
 
-La interfaz debe poder manejar la biblioteca de referencia, que contiene aproximadamente 12.000 archivos .duf y miles de miniaturas, sin cargar todo su contenido gráfico de una sola vez.
-
-### Reglas técnicas
-
-1. **Model/View de Qt:** utilizar modelos y vistas como QTreeView, QListView y, cuando sea apropiado, QTableView. No crear miles de widgets individuales.
-2. **Carga diferida:** explorar carpetas bajo demanda. No recorrer recursivamente toda la biblioteca al abrir la ventana si la tarea actual no lo requiere.
-3. **Miniaturas discretas:** cada asset puede mostrar una imagen pequeña (tamaño inicial a evaluar: unos 40–48 px) junto a su nombre, suficiente para reconocer ropa, pelo, poses o figuras. No deben ocupar tarjetas grandes ni reducir innecesariamente la cantidad de resultados visibles. El nombre siempre permanece legible.
-4. **Miniaturas bajo demanda:** cargar solo las imágenes visibles o próximas a mostrarse. Leer versiones escaladas y no decodificar originales grandes cuando no sea necesario. No recorrer los archivos buscando miniaturas de toda la librería al abrir la aplicación.
-5. **Caché limitada:** utilizar una caché de miniaturas con límite de memoria y política de expulsión; no acumular todas las imágenes vistas durante la sesión.
-6. **Fallback sencillo:** cuando un archivo no tenga miniatura, mostrar un icono neutro según el tipo de archivo. La ausencia de imagen no debe impedir ver o utilizar el asset.
-7. **Trabajo en segundo plano:** exploraciones, lectura de metadatos y operaciones de archivos se ejecutarán fuera del hilo de la interfaz. Usar un grupo de hilos con concurrencia limitada y permitir cancelar tareas largas.
-8. **Actualizaciones seguras:** los resultados se enviarán al hilo principal para actualizar los modelos y controles gráficos.
-9. **Búsqueda eficiente:** filtrar los datos disponibles sin reconstruir toda la interfaz en cada pulsación.
-10. **Sin trabajo duplicado:** reutilizar resultados de exploraciones mientras sigan vigentes y refrescar solo cuando sea necesario.
-
-No se asumirá que PySide6 consume menos memoria que Tkinter. La migración tiene un coste inicial de runtime; se medirá el consumo real del prototipo y se optimizará antes de sustituir la GUI anterior.
-
-## 6. Límites de la primera entrega GUI
-
-La primera entrega debe ser un prototipo funcional de la estructura visual:
-
-- Ventana principal PySide6 y pantalla Explorar implementadas en `ui/qt_explorer.py`.
-- Árbol lateral de carpetas y lista de contenido mediante `QFileSystemModel`.
-- Búsqueda limitada a la carpeta abierta.
-- Panel de detalles oculto hasta seleccionar un elemento.
-- Miniaturas `.duf.png` de 44 px cargadas en segundo plano, con dos trabajadores y caché acotada.
-- Lanzador independiente `daz_manager_qt.py` y acceso rápido `iniciar_ventana_qt.bat`.
-- Pruebas iniciales añadidas; ejecución en CI pendiente para el nuevo prototipo.
-- Revisión visual y pruebas de uso con la librería real todavía pendientes.
-
-No se conectarán todavía operaciones nuevas de organización, transferencia ni resolución de dependencias. Las operaciones existentes se migrarán gradualmente, sin retirar la GUI Tkinter hasta que la alternativa esté probada.
-
-## 7. Criterios de aceptación
-
-- Una persona que no conozca el código puede identificar dónde explorar e instalar contenido.
-- Las acciones principales tienen nombres claros y no requieren interpretar iconos.
-- La ventana sigue respondiendo mientras se realizan exploraciones largas.
-- Las miniaturas se cargan progresivamente y la memoria de caché permanece acotada.
-- El árbol no obliga a escanear toda la librería para abrir una carpeta.
-- Los errores explican qué sucedió y qué puede hacer la persona usuaria.
-- El consumo de memoria, tiempo de inicio y fluidez se miden con la biblioteca de referencia antes de dar por terminada la migración.
-
-## 8. Orden de trabajo acordado
-
-1. Completar y revisar la separación de core/ y ui/ en el PR de base.
-2. Construir el prototipo de GUI PySide6 con estos principios.
-3. Migrar las funciones existentes que se decida conservar.
-4. Después continuar con el lector de dependencias .duf/.dsf y las siguientes fases del motor.
-
-
-## 9. Revisión de la GUI anterior
-
-Se revisaron las cinco capturas de `App Screenshot/` (Instalar ZIP, Detección manual, Productos, Cuarentena y Texturas).
-
-Elementos que conviene conservar:
-- Barra superior con la ubicación de la librería y opción para cambiarla.
-- Secciones separadas por tarea, evitando mezclar instalación, productos y recuperación.
-- Área central amplia para listas y resultados.
-- Panel lateral para detalles y ubicación, pero plegable o contextual.
-- Barra inferior con estado, progreso y cancelación cuando exista una tarea activa.
-- Apariencia oscura sobria como referencia inicial, sin asumir que el tema Dracula actual deba copiarse exactamente.
-
-Oportunidades de simplificación:
-- Reducir el espacio que ocupan las instrucciones permanentes; usar una frase breve de orientación y ayuda contextual cuando se necesite.
-- Evitar que el panel de detalles reserve espacio si no hay una selección.
-- Agrupar las acciones principales y mostrar las acciones contextuales solo cuando correspondan.
-- Mantener nombres de tareas claros, evitando términos internos como «BASE» en los controles principales.
-
-## 10. Política visual de miniaturas
-
-Las miniaturas son **ayudas de identificación**, no contenido protagonista.
-
-- La vista inicial será una lista detallada compacta, con miniatura pequeña y nombre en cada fila.
-- El tamaño inicial a probar será aproximadamente 40–48 px, sujeto a pruebas de legibilidad y densidad.
-- Mostrar la imagen junto al nombre para que nombres parecidos o poco descriptivos puedan distinguirse visualmente.
-- No convertir la vista predeterminada en una cuadrícula de tarjetas grandes.
-- Mantener visibles muchos resultados a la vez, sin hacer que el usuario tenga que desplazarse continuamente.
-- Utilizar las miniaturas existentes de los assets cuando estén disponibles. La convención `.duf.png` es candidata natural para la vista principal; las imágenes `.tip.png` se podrán reservar para ayuda contextual u otros usos que se confirmen más adelante.
-- Si no existe miniatura, mostrar un icono neutro por tipo de archivo.
-- La miniatura nunca reemplaza el nombre, la ruta ni la información textual.
-- Cargar miniaturas en segundo plano y solo cuando la fila vaya a mostrarse. Mantener una caché limitada.
-
+La primera revisión de Qt debe comprobar que las cinco secciones originales funcionan con los mismos tipos de entrada y resultados de la GUI anterior. Después se ajustarán densidad, tamaños, jerarquía visual, miniaturas y consumo de memoria a partir de capturas del equipo real.

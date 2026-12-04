@@ -37,7 +37,8 @@ Capacidades pedidas en la especificación:
 | `core/manager.py` (≈1.130 líneas) | Motor de lógica, sin depender de la interfaz. |
 | `ui/main_window.py` (≈2.100 líneas) | GUI Tkinter anterior, trasladada durante la fase de separación. |
 | `daz_manager.py` | Adaptador de compatibilidad que conserva el punto de entrada del motor. |
-| `daz_manager_gui.py` | Adaptador de compatibilidad que conserva el lanzador gráfico anterior. |
+| `daz_manager_gui.py` | Adaptador que conserva el lanzador gráfico Tkinter anterior. |
+| `ui/qt_main_window.py` | Nueva GUI PySide6 que migra las cinco secciones y operaciones originales con tema Dracula. |
 | `daz_reiniciar_libreria.py` | Genera un inventario leyendo `Runtime/Support/*.dsx` y, de forma opcional, mueve todo el contenido de la librería a una carpeta de respaldo. |
 | `iniciar_ventana.bat` | Lanzador. Intenta instalar `tkinterdnd2` y `pillow`. |
 | `daz_manager_datos/` | Configuración (`config.json`), foto de la librería (`base.json`, `base.anterior.json`), un JSON por producto registrado (4 hoy) y el último informe. |
@@ -205,7 +206,7 @@ En los 4 productos analizados, todo lo que un archivo de usuario referencia est�
 ## 7. Plan por fases
 
 1. **Base del repositorio:** implementada en el PR de base `refactor/fase-1-estructura`: separación `core/` y `ui/`, adaptadores de compatibilidad, README, `.gitignore`, pruebas y CI. Pendiente de integrar en `main`.
-2. **Nueva GUI PySide6:** prioridad actual. Primera pantalla Explorar implementada en `ui/qt_explorer.py`, con árbol de carpetas, lista compacta, miniaturas pequeñas bajo demanda, filtro por carpeta y detalles contextuales. Lanzador `daz_manager_qt.py`. Probar y corregir antes de migrar otras funciones. Mantener Tkinter hasta validar la nueva GUI. Principios en `docs/GUI_DISENO.md`.
+2. **Nueva GUI PySide6:** prioridad actual. La dirección acordada es migrar los cinco flujos originales (Instalar ZIP, Detección manual, Productos, Cuarentena y Texturas), conservando el tema Dracula UI y las operaciones existentes. La primera implementación está en `ui/qt_main_window.py`; debe probarse y corregirse en el equipo real. Mantener Tkinter hasta validar la nueva GUI. Principios en `docs/GUI_DISENO.md`.
 3. **Modelo de librería y resolución de dependencias:** leer `.duf`/`.dsf` (gzip o JSON), extraer referencias y clasificarlas (propias, de otro producto, ausentes).
 4. **Motor de operaciones:** plan → vista previa → ejecución → diario persistente. De aquí salen deshacer, historial y Papelera.
 5. **Desinstalación inteligente** sobre el motor, con escaneo opcional de toda la librería.
@@ -218,7 +219,7 @@ En los 4 productos analizados, todo lo que un archivo de usuario referencia est�
 ## 8. Pendientes y preguntas abiertas
 
 1. Dos o tres `.dsx` reales de `Runtime/Support` (por ejemplo, el de `DAZ_3D_102030_dForce_SU_Towels…`), porque en la librería sombra están vacíos.
-2. El prototipo visual de la GUI PySide6 y validación de usabilidad/rendimiento.
+2. Validación visual y funcional de la GUI PySide6 completa en Windows, incluyendo las cinco secciones originales.
 3. Versión de Daz Studio, uso de DIM y tamaño en GB de la librería.
 4. Dónde guarda Daz Studio los datos de Smart Content y cómo se re-importan (verificar con archivos reales).
 5. Qué es `Runtime/People` (425 `.duf`): ¿contenido mal instalado, o lo que corresponde a esa carpeta?
