@@ -2020,18 +2020,66 @@ def scan_textures(lib, max_side, only=None):
     return {"total": len(rels), "grandes": big}
 
 
+def sync_installation_hashes(lib, rels):
+    """Registra transformaciones hechas por la propia aplicación en el diario."""
+    wanted = {str(rel).casefold() for rel in rels}
+    if not wanted:
+        return
+
+    for name, product in load_products().items():
+        installation_id = product.get("instalacion_id")
+        if not installation_id:
+            continue
+        try:
+            manifest_path, manifest = _load_installation_manifest(installation_id)
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+
+        changed = False
+        hashes = dict(product.get("archivo_hashes") or {})
+        for item in manifest.get("files", []):
+            rel = item.get("rel")
+            if not rel or rel.casefold() not in wanted:
+                continue
+            if item.get("status") not in ("installed", "replaced"):
+                continue
+            dst = target(lib, rel)
+            if not dst or not dst.is_file():
+                continue
+            size, digest = _sha256_file(dst)
+            item["installed_size"] = size
+            item["installed_sha256"] = digest
+            hashes[rel] = {"sha256": digest, "tamano": size}
+            changed = True
+
+        if changed:
+            _save_installation_manifest(manifest_path, manifest)
+            update_product(name, archivo_hashes=hashes)
+
+
 def refresh_baseline(lib, rels):
+    """Actualiza BASE solo para productos que ya fueron aceptados."""
     base = load_baseline()
     if base is None:
         return
+    accepted = set()
+    for product in load_products().values():
+        if product.get("estado") == "prueba":
+            continue
+        accepted.update(rel.casefold() for rel in product.get("archivos", []))
+
+    changed = False
     for rel in rels:
+        if str(rel).casefold() not in accepted:
+            continue
         try:
             st = os.stat(lp(target(lib, rel)))
         except (OSError, TypeError):
             continue
-        base[rel.lower()] = (rel, st.st_size, st.st_mtime_ns)
-    save_baseline(base)
-
+        base[rel.casefold()] = (rel, st.st_size, st.st_mtime_ns)
+        changed = True
+    if changed:
+        save_baseline(base)
 
 def compress_textures(lib, rels, max_side, cancel=None, workers=3):
     """Reduce esas texturas en su sitio (sin respaldo).
@@ -2072,6 +2120,7 @@ def compress_textures(lib, rels, max_side, cancel=None, workers=3):
                 out["hechas"] += 1
                 out["ahorro"] += saved
                 out["cambios"][rel] = saved
+    sync_installation_hashes(lib, list(out["cambios"]))
     refresh_baseline(lib, list(out["cambios"]))
     mark_textures(out["cambios"], max_side)
     return out
@@ -2106,6 +2155,7 @@ def restore_textures(lib, product):
                     done.append(rel)
                 except Exception as ex:  # noqa: BLE001
                     errs.append((rel, str(ex)))
+    sync_installation_hashes(lib, done)
     refresh_baseline(lib, done)
     update_product(product["nombre"], texturas=None)
     return len(done), errs
