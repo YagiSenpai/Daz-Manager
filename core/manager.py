@@ -856,7 +856,6 @@ def action_zip(lib):
     except (zipfile.BadZipFile, PackageManifestError) as exc:
         print(f"No se puede analizar el ZIP: {exc}")
         return
-        return
     present = []
     for r in files:
         if exists_rel(lib, r):
