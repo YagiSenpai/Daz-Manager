@@ -15,8 +15,8 @@ La nueva GUI PySide6 conserva las cinco secciones de la aplicación original:
 - **Cuarentena:** restaurar archivos, eliminar carpetas definitivamente o vaciar elementos antiguos.
 - **Texturas:** escanear imágenes grandes, estimar ahorro y reducirlas con opción de cancelar.
 
-Se conserva la lógica de negocio en `core/manager.py`. La interfaz Tkinter anterior
-sigue disponible mientras se valida la migración Qt.
+La nueva GUI utiliza la paleta **Dracula UI**, basada en la aplicación anterior.
+La lógica de negocio se conserva en `core/manager.py`.
 
 ## Estructura
 
@@ -31,8 +31,9 @@ daz_manager.py           Adaptador compatible del motor
 daz_manager_gui.py       Lanzador Tkinter anterior
 daz_manager_qt.py        Lanzador de la nueva GUI PySide6
 daz_reiniciar_libreria.py
-iniciar_ventana.bat      Lanzador Tkinter
-iniciar_ventana_qt.bat   Lanzador PySide6
+iniciar_ventana.bat      Lanzador principal PySide6
+iniciar_ventana_qt.bat   Alias del lanzador PySide6
+iniciar_ventana_tk.bat   Lanzador de respaldo Tkinter
 requirements-gui.txt     Qt Essentials
 daz_manager_datos/       Configuración y estado local
 ```
@@ -45,24 +46,26 @@ actuales de configuración, BASE y productos registrados.
 - Windows 10/11 de 64 bits.
 - Python 3.12 recomendado.
 - PySide6 Essentials para la nueva GUI.
-- Pillow es opcional y habilita el análisis y la reducción de texturas.
-- Tkinter sigue siendo necesario únicamente para la GUI antigua.
+- Pillow es opcional y habilita el análisis y la reducción/restauración de texturas.
+- Tkinter solo es necesario para la GUI antigua.
 
-## Ejecutar la GUI PySide6
+## Ejecutar la nueva GUI PySide6 (principal)
 
-Instala Qt Essentials:
+Puedes iniciar Daz Manager haciendo doble clic en:
+
+```text
+iniciar_ventana.bat
+```
+
+El lanzador comprueba si PySide6 está disponible y, si hace falta, instala
+`requirements-gui.txt` antes de abrir la aplicación.
+
+También puedes iniciarla manualmente:
 
 ```powershell
 python -m pip install -r requirements-gui.txt
-```
-
-Inicia la aplicación completa:
-
-```powershell
 python daz_manager_qt.py
 ```
-
-También puedes utilizar `iniciar_ventana_qt.bat`.
 
 Para habilitar la reducción y restauración de texturas:
 
@@ -72,11 +75,13 @@ python -m pip install Pillow
 
 ## Ejecutar la GUI Tkinter anterior
 
-```powershell
-python daz_manager_gui.py
+La versión anterior se conserva como respaldo. Inicia:
+
+```text
+iniciar_ventana_tk.bat
 ```
 
-O utiliza `iniciar_ventana.bat`.
+O ejecuta `python daz_manager_gui.py`.
 
 ## Pruebas
 
@@ -91,6 +96,21 @@ Las pruebas de Qt pueden ejecutarse sin mostrar ventanas configurando:
 $env:QT_QPA_PLATFORM = "offscreen"
 python -m unittest discover -s tests -v
 ```
+
+## Importante: probar la rama de desarrollo
+
+Los cambios de PySide6 todavía están en la rama `refactor/fase-1-estructura`
+y en el Pull Request #1. No están todavía en `main`.
+
+Para obtener esta versión mediante Git:
+
+```powershell
+git fetch origin
+git switch refactor/fase-1-estructura
+git pull
+```
+
+Después, ejecuta `iniciar_ventana.bat`.
 
 ## Seguridad
 
