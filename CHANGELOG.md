@@ -10,7 +10,7 @@ Este registro documenta las iteraciones principales, los problemas detectados y 
 - El código fuente quedó copiado en [`archive/original-tkinter/`](archive/original-tkinter/).
 - El respaldo es solo de código: no debe utilizarse para distribuir datos de bibliotecas ni paquetes de assets.
 
-## PySide6 / Dracula UI — rama principal
+## PySide6 / Dracula UI — versión visual inicial
 
 **Integración inicial:** [PR #1](https://github.com/YagiSenpai/Daz-Manager/pull/1) · 4 de diciembre de 2026.
 
@@ -50,7 +50,7 @@ Este registro documenta las iteraciones principales, los problemas detectados y 
 - Las pestañas son reorganizables y el orden queda guardado en la configuración local. El orden inicial conserva la prioridad funcional de las cinco secciones.
 - Productos prioriza «En prueba», luego «Conservado» y, por último, registros históricos sin estado.
 - Los iconos quedan limitados a las cinco pestañas superiores; los botones de acción usan exclusivamente etiquetas de texto.
-- Se documentan paletas candidatas (Tokyo Night, Catppuccin Mocha, Nord, One Dark y Gruvbox Dark) y familias de iconos para comparar antes de cambiar el tema activo.
+- Se adopta **Catppuccin Mocha** como tema activo y **Lucide Outline** como única familia de iconos de navegación. Los cinco iconos SVG se renderizan localmente, sin descargas ni dependencias externas adicionales; solo aparecen en las pestañas superiores y el activo usa el acento malva.
 - Se retiran del repositorio archivos de estado de una biblioteca concreta, archivos de inventario, paquetes DAZ reales usados como muestras, la librería sombra, una instantánea duplicada con bytecode y lanzadores redundantes. Los tests usan paquetes sintéticos generados en memoria temporal.
 
 Esta iteración sigue en revisión y no representa una Release oficial. Falta probar la instalación y restauración en una biblioteca DAZ real, además de validar junctions y paquetes DAZ de distintos tipos. Los respaldos se conservan vinculados al manifiesto de cada instalación.
