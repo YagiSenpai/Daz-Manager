@@ -664,7 +664,6 @@ class DazManagerWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(False)
         self.tabs.setMovable(True)
-        self.tabs.currentChanged.connect(self._on_tab)
         self._tab_zip()
         self._tab_manual()
         self._tab_products()
@@ -678,6 +677,7 @@ class DazManagerWindow(QMainWindow):
             "Cuarentena": self.quarantine_tab,
             "Texturas": self.textures_tab,
         }
+        self.tabs.currentChanged.connect(self._on_tab)
         style = QApplication.style()
         tab_icons = {
             "Instalar ZIP": QStyle.StandardPixmap.SP_DialogOpenButton,
