@@ -578,6 +578,18 @@ def _dsx_csv(root, element_name):
     return [part.strip() for part in value.split(",") if part.strip()] if value else []
 
 
+def _validate_supported_install_types(supplement_root):
+    """Solo admite paquetes de contenido; Software/Plugin requieren otro destino."""
+    types = _dsx_csv(supplement_root, "InstallTypes")
+    unsupported = [value for value in types if value.casefold() != "content"]
+    if unsupported:
+        values = ", ".join(unsupported)
+        raise PackageManifestError(
+            "Supplement.dsx declara InstallTypes no compatibles con una biblioteca "
+            f"de contenido: {values}. Solo se admite Content."
+        )
+
+
 def _manifest_entries(z, infos, manifest_root):
     """Resuelve exclusivamente File/TARGET=Content/ACTION=Install del manifiesto."""
     root_allowed = {
@@ -755,6 +767,8 @@ def zip_scan(zpath):
             info for info in z.infolist()
             if not info.is_dir() and not info.filename.endswith(("/", "\\"))
         ]
+        supplement_root = _read_dsx_root(z, "Supplement.dsx", "ProductSupplement")
+        _validate_supported_install_types(supplement_root)
         manifest_root = _read_dsx_root(z, "Manifest.dsx", "DAZInstallManifest")
         if manifest_root is not None:
             return _manifest_entries(z, infos, manifest_root)
