@@ -278,6 +278,7 @@ En la rama de trabajo `fix/dsx-root-manifest-handling` se incorporó una primera
 - Acciones, destinos, elementos o atributos de plataforma/arquitectura no soportados bloquean el análisis del paquete. No se ejecutan comandos ni se emulan acciones de DIM.
 - Supplement.dsx se lee solo desde la raíz y se extraen ProductName, ProductStoreIDX, ProductFileGuid, InstallTypes y ProductTags. Manifest.dsx aporta GlobalID.
 - Los campos suplementarios obtenidos se guardan junto al registro del producto instalado.
+- La suite incluye análisis de solo lectura de los cuatro ZIP de assets versionados en el repositorio: Character_ligero, Cloth_ligero, Hair_ligero y Pose_ligero.
 
 La documentación de Package Manifest de DAZ está marcada como WIP. Esta implementación es deliberadamente limitada: no representa compatibilidad completa con DIM y todavía debe verificarse con paquetes DAZ reales de distintas estructuras antes de ampliar su soporte.
 ### 8.2. Respaldo antes de reemplazar
@@ -345,6 +346,7 @@ La siguiente fase debe cubrir al menos estos casos:
 22. Manifiestos raíz duplicados, XML malformado, DTD/ENTITY, rutas ausentes o destinos duplicados: debe bloquearse el análisis sin modificar la biblioteca.
 23. Manifest.dsx con referencias relativas a Content, con o sin carpeta envoltorio: cada referencia válida debe resolverse a la ruta final correcta.
 24. Supplement.dsx con InstallTypes=Software, Plugin o un tipo desconocido: debe bloquearse antes de instalar contenido en la biblioteca.
+25. Los ZIP de muestra versionados deben poder analizarse sin extraer archivos ni modificar una biblioteca.
 
 ## 10. Orden recomendado para la siguiente fase
 
