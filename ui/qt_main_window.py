@@ -106,6 +106,74 @@ def crc32_file(path: Path | str) -> int:
     return crc & 0xFFFFFFFF
 
 
+def _file_signature(file_stat: os.stat_result) -> tuple[int, int, int, int, int]:
+    """Firma de archivo para invalidar el CRC cache cuando cambia el archivo."""
+    return (
+        int(file_stat.st_size),
+        int(file_stat.st_mtime_ns),
+        int(getattr(file_stat, "st_ctime_ns", 0)),
+        int(getattr(file_stat, "st_dev", 0)),
+        int(getattr(file_stat, "st_ino", 0)),
+    )
+
+
+def _load_crc_cache() -> dict[str, list[int]]:
+    """Carga CRC previamente calculados; los datos se validan contra stat antes de usarlos."""
+    path = dm.DATA_DIR / "crc_cache.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        entries = data.get("files", {}) if isinstance(data, dict) else {}
+        return {
+            str(key): [int(value) for value in record]
+            for key, record in entries.items()
+            if isinstance(record, list) and len(record) == 6
+        }
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def _cached_crc32_file(
+    path: Path | str,
+    file_stat: os.stat_result,
+    cache: dict[str, list[int]],
+    dirty: set[str],
+) -> int:
+    """Reutiliza el CRC si identidad, tamaño y marcas temporales no han cambiado."""
+    normalized = os.path.normcase(os.path.abspath(str(dm.lp(path))))
+    signature = _file_signature(file_stat)
+    cached = cache.get(normalized)
+    if cached is not None and tuple(cached[:5]) == signature:
+        return cached[5]
+
+    crc = crc32_file(path)
+    try:
+        current_stat = os.stat(dm.lp(path))
+    except OSError:
+        return crc
+    if _file_signature(current_stat) == signature:
+        cache[normalized] = [*signature, crc]
+        dirty.add(normalized)
+    return crc
+
+
+def _save_crc_cache(cache: dict[str, list[int]]) -> None:
+    """Guarda la caché de forma atómica; un fallo aquí no interrumpe el análisis."""
+    path = dm.DATA_DIR / "crc_cache.json"
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        dm.ensure_dirs()
+        temporary.write_text(
+            json.dumps({"version": 1, "files": cache}, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        os.replace(dm.lp(temporary), dm.lp(path))
+    except OSError:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def guess_name(rels: list[str]) -> Optional[str]:
     """Adivina el nombre del producto por su archivo Runtime/Support/*.dsx."""
     for rel in rels:
@@ -593,7 +661,9 @@ class DazManagerWindow(QMainWindow):
         button = QPushButton(text, parent)
         if style:
             button.setObjectName(style)
-        button.clicked.connect(callback)
+        # QPushButton.clicked emite un booleano (checked). Adaptamos la señal
+        # para invocar los callbacks de la GUI sin argumentos.
+        button.clicked.connect(lambda _checked=False, cb=callback: cb())
         return self._register_button(button, pred)
 
     def _add_steps(self, layout: QVBoxLayout, lines: list[str]) -> None:
@@ -1543,36 +1613,53 @@ class DazManagerWindow(QMainWindow):
             self.info("Sin ZIP", "No encontré archivos .zip en lo que elegiste.")
             return
         self.zip_paths = zips
+        texture_limit = self.tex_group.checkedId() if self.pillow else 0
 
         reduced_owned: set[str] = set()
         for data in dm.load_products().values():
             if data.get("texturas"):
-                reduced_owned.update(rel.lower() for rel in data["archivos"])
+                reduced_owned.update(rel.lower() for rel in data.get("archivos", []))
 
         def work():
             plan, errors = [], []
+            crc_cache = _load_crc_cache()
+            crc_cache_dirty: set[str] = set()
             for path in zips:
                 name = Path(path).name
                 print(f"Analizando {name}...")
                 try:
                     entries = dm.zip_entries(path)
                     meta = dm.zip_meta(path)
-                    dims = dm.zip_texture_dims(path, entries)
+                    # Las dimensiones solo hacen falta cuando se ha pedido reducir
+                    # texturas. En modo Originales evitamos descomprimirlas al analizar.
+                    dims = dm.zip_texture_dims(path, entries) if texture_limit else []
                 except Exception as exc:
                     errors.append(f"{name}: {exc}")
                     continue
+
                 rows, entry_map = [], {}
                 counts = {"new": 0, "same": 0, "diff": 0}
                 for entry in entries:
                     target = dm.target(self.lib, entry["rel"])
                     if target is None:
                         continue
-                    if dm.isfile(target):
+                    try:
+                        target_stat = os.stat(dm.lp(target))
+                        is_regular_file = stat.S_ISREG(target_stat.st_mode)
+                    except OSError:
+                        target_stat = None
+                        is_regular_file = False
+
+                    if is_regular_file and target_stat is not None:
                         try:
-                            same = (
-                                os.stat(dm.lp(target)).st_size == entry["size"]
-                                and crc32_file(target) == entry["crc"]
-                            )
+                            same = target_stat.st_size == entry["size"]
+                            if same:
+                                same = (
+                                    _cached_crc32_file(
+                                        target, target_stat, crc_cache, crc_cache_dirty
+                                    )
+                                    == entry["crc"]
+                                )
                         except OSError:
                             same = False
                         if (
@@ -1584,22 +1671,33 @@ class DazManagerWindow(QMainWindow):
                         state = "same" if same else "diff"
                     else:
                         state = "new"
+
                     counts[state] += 1
                     rows.append((entry["rel"], entry["size"], state))
                     entry_map[entry["rel"]] = entry["entry"]
+
                 plan.append({
                     "path": path,
                     "name": meta["nombre"] or Path(path).stem,
                     "meta": meta,
                     "dims": dims,
+                    "dims_ready": bool(texture_limit) or not self.pillow,
                     "rows": rows,
                     "entries": entry_map,
                     "counts": counts,
                 })
-            return plan, errors
+            if crc_cache_dirty:
+                _save_crc_cache(crc_cache)
+            return plan, errors, texture_limit
 
         def done(result):
-            plan, errors = result
+            plan, errors, analyzed_texture_limit = result
+            current_texture_limit = self.tex_group.checkedId() if self.pillow else 0
+            # Si el usuario cambió el modo durante el análisis, repetimos con el
+            # ajuste actual para no mostrar estimaciones incompletas.
+            if current_texture_limit != analyzed_texture_limit:
+                self.load_zips(self.zip_paths)
+                return
             self.zip_plan = plan
             self._render_zip()
             self.refresh_buttons()
@@ -1610,6 +1708,11 @@ class DazManagerWindow(QMainWindow):
 
     def _on_tex_choice(self, value: int) -> None:
         self._save_cfg(tex_max=value)
+        if self.zip_plan and value and any(
+            not product.get("dims_ready", False) for product in self.zip_plan
+        ):
+            self.load_zips(self.zip_paths)
+            return
         if self.zip_plan:
             self._render_zip()
 
