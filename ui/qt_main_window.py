@@ -402,6 +402,8 @@ class DazManagerWindow(QMainWindow):
         self.thread_pool = QThreadPool(self)
         self.thread_pool.setMaxThreadCount(1)
         self.thread_pool.setExpiryTimeout(30000)
+        self._active_worker: Optional[Worker] = None
+        self._active_done: Optional[Callable[[Any], None]] = None
 
         dm.ensure_dirs()
         self._apply_dracula()
@@ -1142,10 +1144,27 @@ class DazManagerWindow(QMainWindow):
             return
         self.set_busy(True, message)
         worker = Worker(work)
+        self._active_worker = worker
+        self._active_done = done
         worker.signals.finished.connect(
-            lambda result, error: self._finish_bg(done, result, error)
+            self._on_worker_finished,
+            Qt.ConnectionType.QueuedConnection,
         )
-        self.thread_pool.start(worker)
+        try:
+            self.thread_pool.start(worker)
+        except Exception:
+            self._active_worker = None
+            self._active_done = None
+            self.set_busy(False)
+            raise
+
+    def _on_worker_finished(self, result: Any, error: Any) -> None:
+        done, self._active_done = self._active_done, None
+        self._active_worker = None
+        if done is None:
+            self.set_busy(False)
+            return
+        self._finish_bg(done, result, error)
 
     def _finish_bg(
         self,
@@ -1366,7 +1385,16 @@ class DazManagerWindow(QMainWindow):
                 ),
                 key=lambda item: -item[1],
             )
-            old = [item for item in dm.quarantine_info() if item["dias"] >= quarantine_days]
+            # En el arranque solo se consulta la antigüedad de las carpetas.
+            # Calcular su tamaño exige recorrer recursivamente cada archivo y puede
+            # bloquear durante mucho tiempo en cuarentenas grandes.
+            old = []
+            if dm.QUARANTINE.exists():
+                old = [
+                    folder.name
+                    for folder in dm.QUARANTINE.iterdir()
+                    if folder.is_dir() and dm.quarantine_age(folder) >= quarantine_days
+                ]
             return trial, old
 
         def done(result):
@@ -1387,11 +1415,10 @@ class DazManagerWindow(QMainWindow):
                 if action == "go":
                     self.tabs.setCurrentIndex(2)
             if old:
-                total = sum(item["tam"] for item in old)
                 action = self.choose(
                     "Cuarentena antigua",
-                    f"{len(old)} carpeta(s) tienen {quarantine_days} días o más "
-                    f"({dm.human(total)}).\n\n¿Eliminarlas definitivamente? No se puede deshacer.",
+                    f"{len(old)} carpeta(s) tienen {quarantine_days} días o más.\n\n"
+                    "¿Eliminarlas definitivamente? No se puede deshacer.",
                     [("Eliminar", True), ("Ahora no", False)],
                     "warn",
                     1,
