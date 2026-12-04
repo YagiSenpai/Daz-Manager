@@ -27,9 +27,5 @@ desktop.ini
 /daz_manager_datos/
 
 # Salidas generadas localmente
-daz_manager_datos/error.log
 inventario_productos_*.csv
 inventario_productos_*.txt
-
-daz_manager_datos/crc_cache.json
-daz_manager_datos/crc_cache.json.tmp
