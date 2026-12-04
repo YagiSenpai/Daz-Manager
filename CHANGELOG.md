@@ -27,17 +27,24 @@ Este registro documenta las iteraciones principales, los problemas detectados y 
 | 4 dic 2026 | [PR #4](https://github.com/YagiSenpai/Daz-Manager/pull/4) | Con ZIP totalmente instalado, el botón parecía activo aunque no hubiera nada que copiar. | Estilo deshabilitado explícito y mensaje que explica que todos los archivos ya existen iguales. |
 | 4 dic 2026 | [PR #5](https://github.com/YagiSenpai/Daz-Manager/pull/5) | Los botones no daban respuesta contextual al pasar el puntero. | Cursor de mano en botones habilitados y cursor normal en controles deshabilitados. |
 
-## En desarrollo — tratamiento de paquetes DSX
+## En desarrollo — DSX e instalación transaccional
 
-**PR #7:** [Handle DAZ package Manifest and Supplement DSX files safely](https://github.com/YagiSenpai/Daz-Manager/pull/7) · 4 de diciembre de 2026.
+**PR #7:** [DSX e instalación transaccional con respaldo y rollback](https://github.com/YagiSenpai/Daz-Manager/pull/7) · 4 de diciembre de 2026.
 
-- Se limita el reconocimiento de Manifest.dsx y Supplement.dsx de control a la raíz del ZIP; los archivos homónimos en Runtime/Support se conservan como contenido.
-- Se interpreta el Manifest.dsx raíz como XML y se admite únicamente ACTION=Install con TARGET=Content, con validación de rutas y referencias.
-- Se leen los campos de identidad del Supplement.dsx raíz. Los tipos Software, Plugin y desconocidos se bloquean porque todavía requieren flujos de instalación no soportados.
-- Se añadieron pruebas de regresión para manifiestos y suplementos. CI de Windows/Python 3.12: 28 pruebas correctas, incluidos cuatro ZIP de assets versionados que se analizan en modo de solo lectura.
-- La incidencia anterior de carga indefinida de la biblioteca queda documentada como corregida; se mantiene como prueba de regresión.
+- Reconoce Manifest.dsx y Supplement.dsx de control solo en la raíz del ZIP; conserva DSX anidados en Runtime/Support.
+- Interpreta Manifest.dsx como XML y limita el soporte a ACTION=Install con TARGET=Content. Los tipos Software, Plugin y acciones/destinos no soportados se bloquean.
+- Guarda ProductName, GlobalID, ProductStoreIDX, ProductFileGuid, ProductTags e InstallTypes disponibles en el registro del producto.
+- Incorpora un manifiesto propio por instalación, con hash del ZIP, hashes de origen/instalación, estados por archivo y rutas de respaldo.
+- Sustituye los originales solo después de copiar y verificar todos los respaldos requeridos del paquete.
+- Escribe archivos temporales y registra cada commit. Ante fallos, revierte archivos nuevos y restaura originales; preserva modificaciones externas y archivos compartidos.
+- BASE permanece sin cambios durante «En prueba». Se actualiza al conservar y se ajusta al retirar un producto conservado.
+- La reducción/restauración interna de texturas actualiza los hashes del diario y no adelanta BASE en productos de prueba.
+- La interfaz PySide6 utiliza el nuevo flujo para instalar, conservar y desinstalar productos.
 
-Esta iteración sigue en revisión y no representa una Release oficial. Falta validación con ZIP DAZ reales y una biblioteca DAZ real; el respaldo selectivo, la instalación transaccional y el rollback continúan pendientes.
+**Validación automatizada:** CI de Windows/Python 3.12 aprobada; compilación y 38 pruebas correctas. Incluye los cuatro ZIP de assets versionados, pruebas de respaldo fallido, rollback de escritura parcial, conflictos, archivos compartidos y conexión con la GUI.
+
+Esta iteración sigue en revisión y no representa una Release oficial. Falta probar la instalación y restauración en una biblioteca DAZ real, además de validar junctions y paquetes DAZ de distintos tipos. Los respaldos se conservan vinculados al manifiesto de cada instalación.
+
 
 ## Criterio de mantenimiento
 
