@@ -353,7 +353,12 @@ class QtMainWindowTests(unittest.TestCase):
                 self.assertTrue(
                     all(not window.tabs.tabIcon(i).isNull() for i in range(window.tabs.count()))
                 )
-                self.assertFalse(window.install_button.icon().isNull())
+                action_buttons = window.findChildren(QPushButton)
+                self.assertTrue(action_buttons)
+                self.assertTrue(
+                    all(button.icon().isNull() for button in action_buttons),
+                    "Los iconos deben estar únicamente en las pestañas superiores.",
+                )
                 with patch.object(window, "_save_cfg") as save_cfg:
                     window.tabs.tabBar().moveTab(2, 0)
                     save_cfg.assert_called_once_with(
