@@ -1839,12 +1839,17 @@ def install_package_transaction(
                 "manifest": str(manifest_path),
             }
 
+        reduced_records = [record for record in written_records if record.get("reduction")]
+        original_bytes = sum(record["source_size"] for record in reduced_records)
+        installed_bytes = sum(record["installed_size"] for record in reduced_records)
+        saved_bytes = max(0, original_bytes - installed_bytes)
         result_extra = dict(extra or {})
         result_extra.update({
             "instalacion_id": installation_id,
             "identicos": identical,
             "omitidos": omitted,
             "estado": "prueba",
+            "tamano": sum(record["installed_size"] for record in written_records),
             "archivo_hashes": {
                 record["rel"]: {
                     "sha256": record["installed_sha256"],
@@ -1853,14 +1858,17 @@ def install_package_transaction(
                 for record in written_records
             },
         })
+        if reduced_records:
+            result_extra["texturas"] = {
+                "max": max_side,
+                "reducidas": len(reduced_records),
+                "ahorro": saved_bytes,
+            }
         saved_product_name = save_product(product_name, owned, origin, result_extra)
         manifest["product_name"] = saved_product_name
         manifest["status"] = "prueba"
         _save_installation_manifest(manifest_path, manifest)
 
-        reduced_records = [record for record in written_records if record.get("reduction")]
-        original_bytes = sum(record["source_size"] for record in reduced_records)
-        installed_bytes = sum(record["installed_size"] for record in reduced_records)
         return {
             "instalacion_id": installation_id,
             "nombre": saved_product_name,
@@ -1872,7 +1880,7 @@ def install_package_transaction(
             ],
             "errores": [],
             "reducidas": len(reduced_records),
-            "ahorro": max(0, original_bytes - installed_bytes),
+            "ahorro": saved_bytes,
             "tam": sum(record["installed_size"] for record in written_records),
             "manifest": str(manifest_path),
         }
