@@ -41,7 +41,7 @@ Este registro documenta las iteraciones principales, los problemas detectados y 
 - La reducción/restauración interna de texturas actualiza los hashes del diario y no adelanta BASE en productos de prueba.
 - La interfaz PySide6 utiliza el nuevo flujo para instalar, conservar y desinstalar productos.
 
-**Validación automatizada anterior:** CI de Windows/Python 3.12 aprobada; compilación y 38 pruebas correctas. Esa ejecución correspondía al código anterior a los últimos ajustes visuales; el número final de pruebas se actualizará tras la nueva CI. La suite actual usa ZIP sintéticos y cubre respaldo fallido, rollback de escritura parcial, conflictos, archivos compartidos y conexión con la GUI.
+**Validación automatizada actual:** CI de Windows/Python 3.12 aprobada sobre el commit `6e2bf4e`; compilación correcta y 43/43 pruebas superadas. La suite usa ZIP sintéticos temporales y cubre análisis DSX, nombres comerciales, interfaz y pestañas reorganizables, árboles contraídos, respaldos, rollback, conflictos y archivos compartidos.
 
 ### Ajustes de interfaz y mantenimiento del repositorio
 
