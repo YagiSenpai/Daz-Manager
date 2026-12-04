@@ -1661,7 +1661,7 @@ def install_package_transaction(
                             f"{normalized}: el destino cambió desde el análisis y no fue autorizado "
                             "para sobrescritura."
                         )
-                    record["status"] = "replaced"
+                    record["status"] = "replacement_pending"
                     record["original"] = {
                         "size": current[0],
                         "sha256": current[1],
@@ -1677,7 +1677,7 @@ def install_package_transaction(
 
             # Fase 1: todos los respaldos selectivos deben quedar verificados.
             for record in records:
-                if record["status"] != "replaced":
+                if record["status"] != "replacement_pending":
                     continue
                 normalized, dst = _validated_install_target(lib, record["rel"])
                 original = record["original"]
@@ -1848,6 +1848,8 @@ def install_package_transaction(
                 else:
                     rollback_note = " Los cambios de esta operación fueron revertidos."
         except Exception as rollback_exc:  # noqa: BLE001
+            else:
+                shutil.rmtree(lp(transaction_dir), ignore_errors=True)
             rollback_note = (
                 " No se pudo completar la reversión automática: "
                 f"{type(rollback_exc).__name__}: {rollback_exc}"
