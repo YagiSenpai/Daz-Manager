@@ -938,10 +938,15 @@ def zip_texture_dims(zpath, entries):
                 continue
             try:
                 with z.open(e["entry"]) as s:
-                    head = s.read(262144)
+                    # La mayoría de los formatos revela sus dimensiones al inicio.
+                    # Leemos primero 64 KiB y solo ampliamos hasta 256 KiB si hace falta.
+                    head = s.read(65536)
+                    sz = image_size(head)
+                    if sz is None:
+                        head += s.read(196608)
+                        sz = image_size(head)
             except Exception:  # noqa: BLE001
                 continue
-            sz = image_size(head)
             if sz:
                 out.append((e["rel"], sz[0], sz[1], e["size"]))
     return out
