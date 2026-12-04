@@ -34,7 +34,29 @@ Prioridades:
   - Amarillo: `#f1fa8c`
 - Tipografía de referencia: Consolas, con sustitución del sistema si no está disponible.
 - No usar fondos animados, transparencias ni adornos que no ayuden a completar una tarea.
-- Mantener etiquetas descriptivas y botones con texto. Los iconos simples complementan las etiquetas, nunca las reemplazan.
+- Los únicos iconos de navegación deben aparecer en las cinco pestañas superiores. Los botones de acción usan texto sin iconos. Las miniaturas de assets son vistas previas y no forman parte del sistema de iconografía.
+
+## 2.1. Alternativas visuales en evaluación
+
+Dracula UI sigue siendo el tema activo. Las siguientes paletas son candidatas para comparar antes de implementar un selector de temas; no deben sustituir Dracula automáticamente.
+
+| Tema | Fondo | Superficie | Texto | Acentos |
+|---|---|---|---|---|
+| **Dracula** (actual) | `#282a36` | `#21222c` | `#f8f8f2` | Púrpura `#bd93f9`, cian `#8be9fd`, rosa `#ff79c6` |
+| **Tokyo Night** | `#1a1b26` | `#24283b` | `#c0caf5` | Azul `#7aa2f7`, violeta `#bb9af7`, cian `#7dcfff` |
+| **Catppuccin Mocha** | `#1e1e2e` | `#181825` | `#cdd6f4` | Malva `#cba6f7`, azul `#89b4fa`, teal `#94e2d5` |
+| **Nord** | `#2e3440` | `#3b4252` | `#eceff4` | Hielo `#88c0d0`, azul `#81a1c1`, acero `#5e81ac` |
+| **One Dark** | `#282c34` | `#21252b` | `#abb2bf` | Azul `#61afef`, violeta `#c678dd`, verde `#98c379` |
+| **Gruvbox Dark** | `#282828` | `#3c3836` | `#ebdbb2` | Amarillo `#fabd2f`, verde `#b8bb26`, rojo `#fb4934` |
+
+### Estilos de iconos para las pestañas
+
+- **Lucide / Tabler Outline:** líneas limpias, grosor uniforme y poco peso visual. Es la primera opción recomendada para conservar la estética minimalista de Dracula.
+- **Material Symbols Rounded:** trazos redondeados y aspecto más suave.
+- **Fluent UI Regular:** apariencia sobria y familiar en aplicaciones Windows.
+- **Phosphor Regular:** formas geométricas amables, con variantes Regular, Bold y Duotone.
+
+La propuesta inicial es utilizar una sola familia, iconos monocromáticos de 18–20 px y el color de acento únicamente en la pestaña activa. No mezclar familias ni aplicar iconos a botones. Los cinco símbolos deben representar, respectivamente, abrir paquete, detección/escaneo, productos, cuarentena y texturas.
 
 ## 3. Secciones principales
 
