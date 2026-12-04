@@ -485,31 +485,312 @@ def _zip_fix_name(info):
     return n.replace("\\", "/")
 
 
-def zip_scan(zpath):
-    """-> (entradas, ignorados). Entrada: {rel, entry, size, crc}.
-    Si el ZIP trae una carpeta Content, solo cuenta lo que hay dentro de ella
-    (así no se cuelan carpetas de documentación en tu librería)."""
-    with zipfile.ZipFile(zpath) as z:
-        infos = [i for i in z.infolist() if not i.filename.endswith("/")]
-    items = []
-    for i in infos:
-        parts = [p for p in _zip_fix_name(i).split("/") if p not in ("", ".")]
-        idx = next((k for k, p in enumerate(parts[:2]) if p.lower() == "content"), None)
-        items.append((i, parts, idx))
-    has_content = any(idx is not None for _i, _p, idx in items)
-    out, skipped = [], []
-    for i, parts, idx in items:
+def _zip_safe_parts(name):
+    """Normaliza una ruta interna y rechaza rutas absolutas o con traversal."""
+    value = str(name).replace("\\", "/")
+    if value.startswith("/") or re.match(r"^[A-Za-z]:", value):
+        return None
+    parts = []
+    for part in value.split("/"):
+        if part in ("", "."):
+            continue
+        if part == ".." or ":" in part or "\x00" in part:
+            return None
+        parts.append(part)
+    return parts
+
+
+def _is_root_dsx(info, filename):
+    """True solo para Manifest/Supplement ubicados en la raíz real del ZIP."""
+    if info.is_dir() or info.filename.endswith(("/", "\\")):
+        return False
+    parts = _zip_safe_parts(_zip_fix_name(info))
+    return bool(parts and len(parts) == 1 and parts[0].casefold() == filename.casefold())
+
+
+def _find_root_dsx(z, filename):
+    matches = [info for info in z.infolist() if _is_root_dsx(info, filename)]
+    if len(matches) > 1:
+        raise PackageManifestError(
+            f"El ZIP contiene más de un {filename} en la raíz; no se puede determinar cuál usar."
+        )
+    return matches[0] if matches else None
+
+
+def _xml_local_name(tag):
+    return str(tag).rsplit("}", 1)[-1]
+
+
+def _read_dsx_root(z, filename, expected_root):
+    """Lee un DSX de control de la raíz y valida su XML sin resolver entidades."""
+    info = _find_root_dsx(z, filename)
+    if info is None:
+        return None
+    if info.file_size > MAX_DSX_BYTES:
+        raise PackageManifestError(
+            f"{filename} supera el límite seguro de {MAX_DSX_BYTES // 1000000} MB."
+        )
+    try:
+        raw = z.read(info)
+        if len(raw) > MAX_DSX_BYTES:
+            raise PackageManifestError(f"{filename} supera el límite seguro de tamaño.")
+        decoded = raw.decode("utf-8-sig")
+    except (OSError, UnicodeDecodeError, RuntimeError, zipfile.BadZipFile) as exc:
+        raise PackageManifestError(f"No se pudo leer {filename}: {exc}") from exc
+
+    upper = decoded.upper()
+    if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
+        raise PackageManifestError(
+            f"{filename} contiene declaraciones DTD/ENTITY no admitidas."
+        )
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise PackageManifestError(f"{filename} no contiene XML válido: {exc}") from exc
+
+    if _xml_local_name(root.tag).casefold() != expected_root.casefold():
+        raise PackageManifestError(
+            f"{filename} debe tener un elemento raíz {expected_root}."
+        )
+    version = root.attrib.get("VERSION")
+    if version and version.strip() != "0.1":
+        raise PackageManifestError(
+            f"{filename} usa VERSION={version!r}; solo se admite la versión 0.1."
+        )
+    return root
+
+
+def _dsx_value(root, element_name):
+    """Devuelve el primer atributo VALUE de un elemento hijo, si existe."""
+    if root is None:
+        return None
+    for child in list(root):
+        if _xml_local_name(child.tag).casefold() == element_name.casefold():
+            value = child.attrib.get("VALUE")
+            if value is not None:
+                value = value.strip()
+                return value or None
+    return None
+
+
+def _dsx_csv(root, element_name):
+    value = _dsx_value(root, element_name)
+    return [part.strip() for part in value.split(",") if part.strip()] if value else []
+
+
+def _manifest_entries(z, infos, manifest_root):
+    """Resuelve exclusivamente File/TARGET=Content/ACTION=Install del manifiesto."""
+    root_allowed = {
+        "globalid", "productname", "productstoreidx", "productfileguid",
+        "producttags", "installtypes", "userorderdate", "installerdate",
+    }
+    file_records = []
+    for child in list(manifest_root):
+        tag = _xml_local_name(child.tag).casefold()
+        if tag in root_allowed:
+            continue
+        if tag != "file":
+            raise PackageManifestError(
+                f"Manifest.dsx contiene el elemento {tag!r}, que todavía no está soportado."
+            )
+
+        attrs = {key.upper(): (value or "").strip() for key, value in child.attrib.items()}
+        action = attrs.get("ACTION", "").casefold()
+        target = attrs.get("TARGET", "").casefold()
+        if action != "install" or target != "content":
+            raise PackageManifestError(
+                "Manifest.dsx contiene una entrada no compatible: "
+                f"ACTION={attrs.get('ACTION') or '(ausente)'!r}, "
+                f"TARGET={attrs.get('TARGET') or '(ausente)'!r}. "
+                "Solo se admite ACTION=Install con TARGET=Content."
+            )
+
+        for flag_name in ("EXECUTEONINSTALL", "EXECUTEONUNINSTALL", "EXECUTEELEVATED"):
+            flag = attrs.get(flag_name, "").casefold()
+            if flag not in ("", "false", "0", "no"):
+                raise PackageManifestError(
+                    f"Manifest.dsx solicita {flag_name}; las acciones ejecutables no están soportadas."
+                )
+        if attrs.get("VARIABLE"):
+            raise PackageManifestError(
+                "Manifest.dsx solicita una variable de instalación; SetVariable no está soportado."
+            )
+        platform = attrs.get("PLATFORM", "").casefold()
+        if platform and platform != "pc":
+            raise PackageManifestError(
+                f"Manifest.dsx usa PLATFORM={attrs['PLATFORM']!r}; solo se admite PC."
+            )
+        bitarch = attrs.get("BITARCH", "")
+        if bitarch and bitarch != "64":
+            raise PackageManifestError(
+                f"Manifest.dsx usa BITARCH={bitarch!r}; solo se admite 64 bits."
+            )
+
+        value = attrs.get("VALUE")
+        parts = _zip_safe_parts(value) if value else None
+        if not parts or len(parts) < 2:
+            raise PackageManifestError(
+                f"Manifest.dsx contiene una ruta VALUE no válida: {value!r}."
+            )
+        file_records.append((value, parts))
+
+    if not file_records:
+        raise PackageManifestError(
+            "Manifest.dsx no contiene entradas File compatibles para instalar."
+        )
+
+    archive_records = []
+    has_content = False
+    for info in infos:
+        if info.is_dir() or info.filename.endswith(("/", "\\")):
+            continue
+        if _is_root_dsx(info, "manifest.dsx") or _is_root_dsx(info, "supplement.dsx"):
+            continue
+        parts = _zip_safe_parts(_zip_fix_name(info))
+        if not parts:
+            continue
+        content_idx = next(
+            (index for index, part in enumerate(parts[:2]) if part.casefold() == "content"),
+            None,
+        )
+        if content_idx is not None:
+            has_content = True
+        archive_records.append((info, parts, content_idx))
+
+    raw_index = {}
+    for info, parts, content_idx in archive_records:
+        key = "/".join(parts).casefold()
+        raw_index.setdefault(key, []).append((info, parts, content_idx))
+
+    rel_index = {}
+    for info, parts, content_idx in archive_records:
         if has_content:
-            parts = parts[idx + 1:] if idx is not None else []
-        ok = (len(parts) >= 2 and ".." not in parts and ":" not in parts[0]
-              and parts[-1].lower() not in ZIP_IGNORE)
-        if ok:
-            out.append({"rel": "/".join(parts), "entry": i.filename,
-                        "size": i.file_size, "crc": i.CRC})
+            rel_parts = parts[content_idx + 1:] if content_idx is not None else []
         else:
-            skipped.append(i.filename)
+            rel_parts = parts
+        if len(rel_parts) < 2:
+            continue
+        rel = "/".join(rel_parts)
+        rel_index.setdefault(rel.casefold(), []).append((info, rel))
+
+    out, selected = [], set()
+    installed_paths = set()
+    for original_value, value_parts in file_records:
+        full_key = "/".join(value_parts).casefold()
+        direct = raw_index.get(full_key)
+        if direct:
+            candidates = direct
+            if len(candidates) != 1:
+                raise PackageManifestError(
+                    f"La ruta {original_value!r} aparece varias veces en el ZIP."
+                )
+            info, archive_parts, content_idx = candidates[0]
+            if has_content:
+                rel_parts = (
+                    archive_parts[content_idx + 1:]
+                    if content_idx is not None else []
+                )
+            else:
+                rel_parts = archive_parts
+            if len(rel_parts) < 2:
+                raise PackageManifestError(
+                    f"La ruta {original_value!r} no está dentro de una ruta de contenido válida."
+                )
+            rel = "/".join(rel_parts)
+        else:
+            value_content_idx = next(
+                (index for index, part in enumerate(value_parts[:2])
+                 if part.casefold() == "content"),
+                None,
+            )
+            rel_parts = (
+                value_parts[value_content_idx + 1:]
+                if value_content_idx is not None else value_parts
+            )
+            rel_key = "/".join(rel_parts).casefold()
+            candidates = rel_index.get(rel_key, [])
+            if not candidates:
+                raise PackageManifestError(
+                    f"Manifest.dsx referencia {original_value!r}, pero ese archivo no existe "
+                    "en el ZIP o no puede resolverse dentro de Content."
+                )
+            if len(candidates) != 1:
+                raise PackageManifestError(
+                    f"Manifest.dsx referencia {original_value!r}, pero coincide con varias "
+                    "entradas del ZIP."
+                )
+            info, rel = candidates[0]
+
+        rel_key = rel.casefold()
+        if rel_key in installed_paths:
+            raise PackageManifestError(
+                f"Manifest.dsx referencia más de una vez el destino {rel!r}."
+            )
+        installed_paths.add(rel_key)
+        selected.add(info.filename)
+        out.append({
+            "rel": rel,
+            "entry": info.filename,
+            "size": info.file_size,
+            "crc": info.CRC,
+        })
+
+    skipped = [
+        info.filename for info in infos
+        if not info.is_dir() and info.filename not in selected
+    ]
     return out, skipped
 
+
+def zip_scan(zpath):
+    """-> (entradas, ignorados). Entrada: {rel, entry, size, crc}.
+
+    Los manifiestos de control solo se reconocen en la raíz del ZIP. Si existe
+    Manifest.dsx, sus entradas File son la fuente de verdad: únicamente se
+    admiten ACTION=Install y TARGET=Content. Sin manifiesto se mantiene el
+    análisis heurístico anterior, preservando los DSX anidados en el contenido.
+    """
+    with zipfile.ZipFile(zpath) as z:
+        infos = [
+            info for info in z.infolist()
+            if not info.is_dir() and not info.filename.endswith(("/", "\\"))
+        ]
+        manifest_root = _read_dsx_root(z, "Manifest.dsx", "DAZInstallManifest")
+        if manifest_root is not None:
+            return _manifest_entries(z, infos, manifest_root)
+
+    items = []
+    for info in infos:
+        parts = _zip_safe_parts(_zip_fix_name(info))
+        if parts is None:
+            items.append((info, [], None))
+            continue
+        idx = next(
+            (k for k, part in enumerate(parts[:2]) if part.casefold() == "content"),
+            None,
+        )
+        items.append((info, parts, idx))
+    has_content = any(idx is not None for _info, _parts, idx in items)
+    out, skipped = [], []
+    for info, parts, idx in items:
+        # Manifest.dsx y Supplement.dsx son archivos de control solo en la raíz.
+        is_control = len(parts) == 1 and parts[0].casefold() in ZIP_IGNORE
+        if has_content:
+            parts = parts[idx + 1:] if idx is not None else []
+        ok = (
+            not is_control and len(parts) >= 2
+            and all(part not in ("..", "") and ":" not in part for part in parts)
+        )
+        if ok:
+            out.append({
+                "rel": "/".join(parts),
+                "entry": info.filename,
+                "size": info.file_size,
+                "crc": info.CRC,
+            })
+        else:
+            skipped.append(info.filename)
+    return out, skipped
 
 def zip_entries(zpath):
     return zip_scan(zpath)[0]
