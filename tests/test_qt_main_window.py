@@ -5,6 +5,7 @@ import os
 import tempfile
 import time
 import unittest
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -16,7 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from core import manager as dm
-from ui.qt_main_window import DazManagerWindow, crc32_file, guess_name
+from ui.qt_main_window import DazManagerWindow, _cached_crc32_file, crc32_file, guess_name
 
 
 class QtMainWindowTests(unittest.TestCase):
@@ -81,6 +82,76 @@ class QtMainWindowTests(unittest.TestCase):
             self.app.processEvents()
             time.sleep(0.01)
         self.app.processEvents()
+
+    def test_install_button_invokes_install_action(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            window = DazManagerWindow(library=root, persist_library=False)
+            try:
+                window.zip_plan = [{
+                    "counts": {"new": 1, "same": 0, "diff": 0},
+                    "rows": [("People/Test/Test.duf", 2, "new")],
+                    "name": "Test",
+                    "path": str(root / "Test.zip"),
+                    "entries": {},
+                    "meta": {},
+                }]
+                window.refresh_buttons()
+                self.assertTrue(window.install_button.isEnabled())
+                with (
+                    patch.object(window, "confirm", return_value=True),
+                    patch.object(window, "run_bg") as run_bg,
+                ):
+                    window.install_button.click()
+                    run_bg.assert_called_once()
+            finally:
+                window.close()
+
+    def test_zip_analysis_skips_texture_header_reads_in_original_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            library = root / "library"
+            library.mkdir()
+            archive = root / "sample.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("Content/People/Test/Test.duf", "{}")
+
+            window = DazManagerWindow(library=library, persist_library=False)
+            try:
+                with (
+                    patch.object(window.tex_group, "checkedId", return_value=0),
+                    patch.object(dm, "load_products", return_value={}),
+                    patch.object(dm, "zip_texture_dims") as texture_dims,
+                ):
+                    window.load_zips([str(archive)])
+                    self._wait_for_idle(window)
+                    self.assertFalse(window.busy)
+                    texture_dims.assert_not_called()
+                    self.assertEqual(len(window.zip_plan), 1)
+                    self.assertTrue(window.install_button.isEnabled())
+            finally:
+                if window.busy:
+                    window.thread_pool.waitForDone(5000)
+                    window.set_busy(False)
+                window.close()
+
+    def test_crc_cache_reuses_digest_until_file_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cached.bin"
+            path.write_bytes(b"first")
+            cache: dict[str, list[int]] = {}
+            dirty: set[str] = set()
+            with patch("ui.qt_main_window.crc32_file", return_value=123) as digest:
+                first_stat = os.stat(path)
+                self.assertEqual(_cached_crc32_file(path, first_stat, cache, dirty), 123)
+                self.assertEqual(_cached_crc32_file(path, first_stat, cache, dirty), 123)
+                self.assertEqual(digest.call_count, 1)
+
+                path.write_bytes(b"second-content")
+                second_stat = os.stat(path)
+                self.assertEqual(_cached_crc32_file(path, second_stat, cache, dirty), 123)
+                self.assertEqual(digest.call_count, 2)
+            self.assertEqual(len(dirty), 1)
 
     def test_background_worker_finishes_on_gui_thread(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
