@@ -52,7 +52,7 @@ class DsxPackageTests(unittest.TestCase):
                 '<ProductName VALUE="Test &amp; Example"/>'
                 '<ProductStoreIDX VALUE="16280-1"/>'
                 f'<ProductFileGuid VALUE="{PRODUCT_GUID}"/>'
-                '<InstallTypes VALUE="Content,Software"/>'
+                '<InstallTypes VALUE="Content"/>'
                 '<ProductTags VALUE="DAZStudio4_5,DSON_Poser"/>'
                 '<UserOrderDate VALUE="2026-01-02T03:04:05Z"/>'
                 '<InstallerDate VALUE="2026-01-03T03:04:05Z"/>'
@@ -77,7 +77,7 @@ class DsxPackageTests(unittest.TestCase):
             self.assertEqual(meta["global_id"], GLOBAL_ID)
             self.assertEqual(meta["product_store_idx"], "16280-1")
             self.assertEqual(meta["product_file_guid"], PRODUCT_GUID)
-            self.assertEqual(meta["install_types"], ["Content", "Software"])
+            self.assertEqual(meta["install_types"], ["Content"])
             self.assertEqual(meta["product_tags"], ["DAZStudio4_5", "DSON_Poser"])
             self.assertEqual(meta["user_order_date"], "2026-01-02T03:04:05Z")
             self.assertEqual(meta["installer_date"], "2026-01-03T03:04:05Z")
@@ -158,6 +158,23 @@ class DsxPackageTests(unittest.TestCase):
 
             self.assertEqual([item["rel"] for item in entries], ["People/Test/Figure.duf"])
             self.assertEqual(entries[0]["entry"], "Package/Content/People/Test/Figure.duf")
+
+    def test_unsupported_install_types_are_blocked(self) -> None:
+        for install_type in ("Software", "Plugin", "Content,Software"):
+            with self.subTest(install_type=install_type), tempfile.TemporaryDirectory() as folder:
+                archive = Path(folder) / "unsupported-install-type.zip"
+                supplement = (
+                    '<ProductSupplement VERSION="0.1">'
+                    f'<InstallTypes VALUE="{install_type}"/>'
+                    '</ProductSupplement>'
+                )
+                write_zip(archive, {
+                    "Supplement.dsx": supplement,
+                    "Content/People/Test/Figure.duf": "{}",
+                })
+
+                with self.assertRaisesRegex(dm.PackageManifestError, "InstallTypes"):
+                    dm.zip_entries(archive)
 
     def test_manifest_rejects_unsupported_action_and_target(self) -> None:
         variants = (
