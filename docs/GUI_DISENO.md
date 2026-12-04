@@ -1,7 +1,7 @@
 # Diseño de la interfaz gráfica de Daz Manager
 
-**Estado:** migración de los cinco flujos originales a PySide6 en curso.  
-**Dirección visual:** minimalista, amigable y con la paleta Dracula UI de la versión anterior.
+**Estado:** cinco flujos originales implementados en PySide6; pendiente validación final en Windows y biblioteca DAZ real.  
+**Dirección visual:** minimalista y amigable, con Catppuccin Mocha como tema activo y Lucide Outline para la navegación.
 
 ## 1. Objetivo
 
@@ -19,22 +19,43 @@ Prioridades:
 ## 2. Tecnología y apariencia
 
 - **PySide6 con Qt Widgets.**
-- Tema **Dracula UI**, utilizando como referencia la paleta de la GUI anterior:
-  - Fondo: `#282a36`
-  - Superficie: `#21222c`
-  - Bordes: `#44475a`
-  - Texto: `#f8f8f2`
-  - Comentarios y texto secundario: `#6272a4`
-  - Cian: `#8be9fd`
-  - Verde: `#50fa7b`
-  - Naranja: `#ffb86c`
-  - Rosa: `#ff79c6`
-  - Púrpura: `#bd93f9`
-  - Rojo: `#ff5555`
-  - Amarillo: `#f1fa8c`
+- Tema activo **Catppuccin Mocha**:
+  - Base/fondo: `#1e1e2e`
+  - Mantle/superficie: `#181825`
+  - Surface 0/bordes: `#313244`
+  - Texto: `#cdd6f4`
+  - Texto secundario: `#a6adc8`
+  - Cian cielo: `#89dceb`
+  - Verde: `#a6e3a1`
+  - Naranja melocotón: `#fab387`
+  - Rosa: `#f5c2e7`
+  - Malva: `#cba6f7`
+  - Rojo: `#f38ba8`
+  - Amarillo: `#f9e2af`
 - Tipografía de referencia: Consolas, con sustitución del sistema si no está disponible.
 - No usar fondos animados, transparencias ni adornos que no ayuden a completar una tarea.
-- Mantener etiquetas descriptivas y botones con texto. No depender de iconos ambiguos.
+- Los únicos iconos de navegación deben aparecer en las cinco pestañas superiores. Los botones de acción usan texto sin iconos. Las miniaturas de assets son vistas previas y no forman parte del sistema de iconografía.
+
+## 2.1. Alternativas visuales en evaluación
+
+Catppuccin Mocha es el tema activo elegido para esta iteración. Las demás paletas permanecen como referencias visuales; todavía no existe un selector de temas.
+
+| Tema | Fondo | Superficie | Texto | Acentos |
+|---|---|---|---|---|
+| **Catppuccin Mocha (activo)** | `#1e1e2e` | `#181825` | `#cdd6f4` | Malva `#cba6f7`, azul `#89b4fa`, teal `#94e2d5` |
+| **Dracula** | `#282a36` | `#21222c` | `#f8f8f2` | Púrpura `#bd93f9`, cian `#8be9fd`, rosa `#ff79c6` |
+| **Tokyo Night** | `#1a1b26` | `#24283b` | `#c0caf5` | Azul `#7aa2f7`, violeta `#bb9af7`, cian `#7dcfff` |
+| **Nord** | `#2e3440` | `#3b4252` | `#eceff4` | Hielo `#88c0d0`, azul `#81a1c1`, acero `#5e81ac` |
+| **One Dark** | `#282c34` | `#21252b` | `#abb2bf` | Azul `#61afef`, violeta `#c678dd`, verde `#98c379` |
+| **Gruvbox Dark** | `#282828` | `#3c3836` | `#ebdbb2` | Amarillo `#fabd2f`, verde `#b8bb26`, rojo `#fb4934` |
+
+### Estilos de iconos para las pestañas
+
+- Se adopta **Lucide Outline**: trazo uniforme, geometría sencilla y apariencia ligera.
+- Los iconos se renderizan a 20 px desde SVG embebido en el código, por lo que no requieren archivos externos, CDN ni paquetes adicionales.
+- La pestaña activa utiliza el acento malva (`#cba6f7`); las inactivas usan texto secundario (`#a6adc8`).
+- Mapeo fijo: `package-open` (Instalar ZIP), `scan-search` (Detección manual), `boxes` (Productos), `archive` (Cuarentena) e `image` (Texturas).
+- No se mezclan familias ni se aplican iconos a botones de acción. Las miniaturas `.duf.png` continúan siendo vistas previas de assets.
 
 ## 3. Secciones principales
 
@@ -51,9 +72,10 @@ Los avisos de inicio sobre productos en prueba y cuarentena antigua se conservan
 ## 4. Distribución visual
 
 - Barra superior: ubicación de la librería y botón para cambiarla.
-- Pestañas originales, con el mismo orden y nombres reconocibles.
+- Cinco pestañas originales con nombres reconocibles. El orden inicial es Instalar ZIP, Detección manual, Productos, Cuarentena y Texturas; se pueden arrastrar para reorganizarlas y la preferencia queda guardada en la configuración local.
 - Instrucciones breves al principio de cada sección; no bloques extensos que consuman demasiado espacio.
-- Lista/árbol central para productos y archivos.
+- Lista/árbol central para productos y archivos. Los productos y sus carpetas aparecen contraídos por defecto y solo se expanden mediante acción manual.
+- La lista Productos muestra primero los assets «En prueba», después los «Conservados» y, al final, registros sin estado conocido. Dentro de cada grupo se ordena por nombre comercial.
 - Panel lateral de detalles y ubicación en Daz Studio, contextual y ocultable.
 - Barra inferior para estado, progreso y cancelación de tareas largas.
 
@@ -83,10 +105,10 @@ No se asumirá que Qt consume menos memoria que Tkinter. Se medirá el consumo r
 ## 7. Migración y seguridad
 
 - No retirar la GUI Tkinter hasta validar el reemplazo Qt.
-- Mantener la misma configuración y los datos de `daz_manager_datos/`.
+- Mantener la misma configuración y los datos locales de `daz_manager_datos/`; esa carpeta no se versiona ni se sustituye al actualizar.
 - No cambiar la lógica de instalación/desinstalación salvo que una corrección sea necesaria y esté probada.
 - Las acciones de riesgo deben conservar confirmaciones claras.
-- La sobrescritura de archivos debe continuar enviando los originales a cuarentena.
+- La sobrescritura de archivos debe crear y verificar el respaldo selectivo vinculado al manifiesto de instalación.
 - Los archivos compartidos por otros productos registrados deben respetarse.
 
 ## 8. Validación

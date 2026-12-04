@@ -2,8 +2,8 @@
 
 Gestor de contenido para librerías de **DAZ Studio** en Windows.
 
-Daz Manager conserva el flujo original de instalación y administración de assets
-y está migrando su interfaz desde Tkinter hacia PySide6.
+Daz Manager conserva el flujo original de instalación y administración de assets.
+La interfaz principal utiliza PySide6 con el tema Catppuccin Mocha y la familia de iconos Lucide Outline; la versión Tkinter se mantiene como respaldo histórico.
 
 ## Estado de la interfaz
 
@@ -15,7 +15,7 @@ La nueva GUI PySide6 conserva las cinco secciones de la aplicación original:
 - **Cuarentena:** restaurar archivos, eliminar carpetas definitivamente o vaciar elementos antiguos.
 - **Texturas:** escanear imágenes grandes, estimar ahorro y reducirlas con opción de cancelar.
 
-La nueva GUI utiliza la paleta **Dracula UI**, basada en la aplicación anterior.
+La nueva GUI utiliza la paleta **Catppuccin Mocha** y cinco iconos **Lucide Outline** en las pestañas superiores. Los botones de acción conservan solo sus etiquetas de texto. Las pestañas se pueden reorganizar y el orden elegido queda guardado. En Productos, los nombres comerciales tienen prioridad y los elementos se ordenan primero por estado (En prueba antes que Conservado). Los árboles permanecen contraídos hasta que se expanden manualmente.
 La lógica de negocio se conserva en `core/manager.py`. El código original Tkinter se mantiene como respaldo histórico en `archive/original-tkinter/`.
 
 ## Estructura
@@ -25,21 +25,18 @@ core/
   manager.py             Motor de lógica y operaciones
 ui/
   main_window.py         GUI Tkinter anterior
-  qt_main_window.py      Nueva GUI PySide6 con las cinco secciones originales
+  qt_main_window.py      GUI PySide6 con Catppuccin Mocha y Lucide Outline
 tests/                   Pruebas de estructura y GUI Qt
 daz_manager.py           Adaptador compatible del motor
 daz_manager_gui.py       Lanzador Tkinter anterior
 daz_manager_qt.py        Lanzador de la nueva GUI PySide6
-daz_reiniciar_libreria.py
 iniciar_ventana.bat      Lanzador principal PySide6
-iniciar_ventana_qt.bat   Alias del lanzador PySide6
 iniciar_ventana_tk.bat   Lanzador de respaldo Tkinter
 requirements-gui.txt     Qt Essentials
 daz_manager_datos/       Configuración y estado local
 ```
 
-La carpeta `daz_manager_datos/` permanece en la raíz para conservar las rutas
-actuales de configuración, BASE y productos registrados.
+La carpeta local `daz_manager_datos/` se crea automáticamente al iniciar el programa. Contiene configuración, BASE, productos, diarios y respaldos; está excluida de Git y no debe copiarse desde el repositorio para actualizar la aplicación.
 
 ## Requisitos
 
@@ -107,9 +104,9 @@ No necesitas Git para utilizar Daz Manager.
 4. Extrae el ZIP en una carpeta normal de Windows, fuera de tu biblioteca DAZ.
 5. Ejecuta `iniciar_ventana.bat`.
 
-La rama `main` contiene la versión principal recomendada. Cuando se publique una Release oficial, aparecerá también en la sección **Releases** del repositorio.
+Durante el desarrollo, descarga el ZIP de la rama de trabajo indicada en el Pull Request. `main` sigue siendo la rama principal; no uses una rama de desarrollo como versión definitiva hasta que se integre y se publique una Release.
 
-Para actualizar, descarga el ZIP de `main` de nuevo y extrae el código actualizado en la carpeta de la aplicación. Conserva aparte la carpeta local `daz_manager_datos` antes de reemplazar archivos: contiene la configuración, la BASE, los productos registrados y otros datos de trabajo de la aplicación.
+Para actualizar, descarga el ZIP de la rama o Release que se indique. Extrae el código en la carpeta de la aplicación y conserva intacta tu carpeta local `daz_manager_datos`: nunca la reemplaces por una carpeta incluida en un ZIP de código.
 
 ## Respaldo e historial
 
@@ -127,7 +124,6 @@ recursos pueden estar referenciadas por archivos DAZ. La nueva GUI conserva
 la protección de archivos compartidos y las operaciones reversibles mediante
 cuarentena presentes en la versión original.
 
-## Muestras y contenido de terceros
+## Pruebas y contenido de terceros
 
-Los ZIP de muestra existentes se conservan. Antes de redistribuir públicamente
-el repositorio, revisa los derechos y licencias de los archivos DAZ incluidos.
+Las pruebas generan ZIP sintéticos de forma temporal. El repositorio no distribuye bibliotecas DAZ, inventarios personales ni paquetes de productos de terceros.
