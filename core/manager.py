@@ -1095,20 +1095,33 @@ def zip_meta(zpath):
         # Supplement.dsx de la raíz tiene prioridad. Si falta ProductName,
         # se intenta recuperar el nombre comercial de Runtime/Support/*.dsx.
         if not meta["nombre"]:
-            support_files = sorted(
-                (
-                    info for info in z.infolist()
-                    if not info.is_dir()
-                    and len(info.filename.replace("\\", "/").split("/")) >= 3
-                    and info.filename.replace("\\", "/").split("/")[0].casefold() == "runtime"
-                    and info.filename.replace("\\", "/").split("/")[1].casefold() == "support"
-                    and info.filename.casefold().endswith(".dsx")
-                    and info.file_size <= MAX_DSX_BYTES
-                ),
-                key=lambda info: info.filename.casefold(),
-            )
-            for info in support_files:
-                candidate = dsx_product_name(z.read(info), info.filename)
+            support_files = []
+            for info in z.infolist():
+                if info.is_dir() or not info.filename.casefold().endswith(".dsx"):
+                    continue
+                if info.file_size > MAX_DSX_BYTES:
+                    continue
+                parts = info.filename.replace("\\", "/").split("/")
+                content_index = next(
+                    (
+                        index for index, part in enumerate(parts[:2])
+                        if part.casefold() == "content"
+                    ),
+                    None,
+                )
+                if content_index is not None:
+                    parts = parts[content_index + 1:]
+                if (
+                    len(parts) >= 3
+                    and parts[0].casefold() == "runtime"
+                    and parts[1].casefold() == "support"
+                ):
+                    support_files.append((info, "/".join(parts)))
+
+            for info, relative_name in sorted(
+                support_files, key=lambda item: item[1].casefold()
+            ):
+                candidate = dsx_product_name(z.read(info), relative_name)
                 if candidate:
                     meta["nombre"] = candidate
                     break
