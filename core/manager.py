@@ -1338,13 +1338,17 @@ def _zip_member_sha256(archive, info):
     return size, digest.hexdigest()
 
 
-def _write_zip_member_temp(archive, info, dst, rel, max_side, installation_id):
+def _write_zip_member_temp(archive, info, dst, rel, max_side, installation_id, source_size, source_hash):
     """Escribe y verifica un temporal junto al destino; todavía no lo publica."""
     tmp = dst.with_name(dst.name + ".dazmgr-" + installation_id + ".tmp")
     data, reduction = None, None
     if max_side and is_texture(rel) and have_pillow():
         try:
             original = archive.read(info)
+            if len(original) != source_size or hashlib.sha256(original).hexdigest() != source_hash:
+                raise InstallationTransactionError(
+                    f"El contenido de origen cambió durante la instalación: {rel!r}."
+                )
             reduced = reduce_image(original, os.path.splitext(rel)[1], max_side)
             if reduced and len(reduced[0]) < len(original):
                 data, reduction = reduced[0], (*reduced[1], *reduced[2])
@@ -1361,6 +1365,10 @@ def _write_zip_member_temp(archive, info, dst, rel, max_side, installation_id):
             output.flush()
             os.fsync(output.fileno())
         installed_size, installed_hash = _sha256_file(tmp)
+        if reduction is None and (installed_size, installed_hash) != (source_size, source_hash):
+            raise InstallationTransactionError(
+                f"La copia temporal no coincide con el archivo ZIP: {rel!r}."
+            )
         return tmp, installed_size, installed_hash, info.file_size, reduction
     except Exception:
         try:
@@ -1737,13 +1745,19 @@ def install_package_transaction(
                     _save_installation_manifest(manifest_path, manifest)
                 dst.parent.mkdir(parents=True, exist_ok=True)
 
-                with zipfile.ZipFile(zpath, "r") as source_archive:
-                    info = source_archive.getinfo(record["entry"])
-                    tmp, installed_size, installed_hash, original_size, reduction = (
-                        _write_zip_member_temp(
-                            source_archive, info, dst, normalized, max_side, installation_id
-                        )
+                info = by_name[record["entry"]][0]
+                tmp, installed_size, installed_hash, original_size, reduction = (
+                    _write_zip_member_temp(
+                        archive,
+                        info,
+                        dst,
+                        normalized,
+                        max_side,
+                        installation_id,
+                        record["source_size"],
+                        record["source_sha256"],
                     )
+                )
                 was_replaced = bool(original)
                 record["installed_size"] = installed_size
                 record["installed_sha256"] = installed_hash
