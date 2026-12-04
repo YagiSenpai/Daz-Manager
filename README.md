@@ -16,7 +16,7 @@ La nueva GUI PySide6 conserva las cinco secciones de la aplicación original:
 - **Texturas:** escanear imágenes grandes, estimar ahorro y reducirlas con opción de cancelar.
 
 La nueva GUI utiliza la paleta **Dracula UI**, basada en la aplicación anterior.
-La lógica de negocio se conserva en `core/manager.py`.
+La lógica de negocio se conserva en `core/manager.py`. El código original Tkinter se mantiene como respaldo histórico en `archive/original-tkinter/`.
 
 ## Estructura
 
@@ -97,17 +97,27 @@ $env:QT_QPA_PLATFORM = "offscreen"
 python -m unittest discover -s tests -v
 ```
 
-## Versión estable
+## Descargar y actualizar sin instalar Git
 
-La GUI PySide6 es la interfaz principal y se publica desde la rama `main`.
-Para actualizar una copia local:
+No necesitas Git para utilizar Daz Manager.
 
-```powershell
-git switch main
-git pull
-```
+1. Abre la [página principal del proyecto](https://github.com/YagiSenpai/Daz-Manager).
+2. Pulsa el botón verde **Code**.
+3. Selecciona **Download ZIP**.
+4. Extrae el ZIP en una carpeta normal de Windows, fuera de tu biblioteca DAZ.
+5. Ejecuta `iniciar_ventana.bat`.
 
-Después, inicia `iniciar_ventana.bat`.
+La rama `main` contiene la versión principal recomendada. Cuando se publique una Release oficial, aparecerá también en la sección **Releases** del repositorio.
+
+Para actualizar, descarga el ZIP de `main` de nuevo y extrae el código actualizado en la carpeta de la aplicación. Conserva aparte la carpeta local `daz_manager_datos` antes de reemplazar archivos: contiene la configuración, la BASE, los productos registrados y otros datos de trabajo de la aplicación.
+
+## Respaldo e historial
+
+- **Código original Tkinter:** copia histórica de solo código en [`archive/original-tkinter/`](archive/original-tkinter/). No es la versión recomendada para el uso diario.
+- **Historial de cambios:** consulta [`CHANGELOG.md`](CHANGELOG.md) para ver problemas detectados, correcciones y Pull Requests asociados.
+- **Versión de uso normal:** descarga siempre el ZIP de la rama `main`.
+
+Las iteraciones problemáticas se documentan en el historial y en sus Pull Requests; no se presentan como versiones estables de descarga.
 
 ## Seguridad
 
