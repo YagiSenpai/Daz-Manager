@@ -17,7 +17,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from core import manager as dm
-from ui.qt_main_window import DazManagerWindow, InteractiveButton, _cached_crc32_file, crc32_file, guess_name
+from ui.qt_main_window import (
+    DazManagerWindow,
+    InteractiveButton,
+    LUCIDE_TAB_ICONS,
+    _cached_crc32_file,
+    _lucide_icon,
+    crc32_file,
+    guess_name,
+)
 
 
 class QtMainWindowTests(unittest.TestCase):
@@ -46,18 +54,33 @@ class QtMainWindowTests(unittest.TestCase):
             finally:
                 window.close()
 
-    def test_dracula_palette_is_used(self) -> None:
+    def test_catppuccin_mocha_palette_is_used(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "People").mkdir()
             window = DazManagerWindow(library=root, persist_library=False)
             try:
                 stylesheet = window.styleSheet()
-                self.assertIn("#282a36", stylesheet)
-                self.assertIn("#21222c", stylesheet)
-                self.assertIn("#bd93f9", stylesheet)
+                self.assertIn("#1e1e2e", stylesheet)
+                self.assertIn("#181825", stylesheet)
+                self.assertIn("#cdd6f4", stylesheet)
+                self.assertIn("#cba6f7", stylesheet)
+                self.assertNotIn("#282a36", stylesheet)
             finally:
                 window.close()
+
+    def test_lucide_tab_icons_render_without_external_assets(self) -> None:
+        expected = {
+            "Instalar ZIP": "package-open",
+            "Detección manual": "scan-search",
+            "Productos": "boxes",
+            "Cuarentena": "archive",
+            "Texturas": "image",
+        }
+        self.assertEqual(LUCIDE_TAB_ICONS, expected)
+        for icon_name in expected.values():
+            with self.subTest(icon=icon_name):
+                self.assertFalse(_lucide_icon(icon_name, "#cba6f7").isNull())
 
     def test_window_initialisation_does_not_change_library_files(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -350,6 +373,8 @@ class QtMainWindowTests(unittest.TestCase):
             window = DazManagerWindow(library=Path(folder), persist_library=False)
             try:
                 self.assertTrue(window.tabs.isMovable())
+                self.assertEqual(window.tabs.iconSize().width(), 20)
+                self.assertEqual(window.tabs.count(), len(LUCIDE_TAB_ICONS))
                 self.assertTrue(
                     all(not window.tabs.tabIcon(i).isNull() for i in range(window.tabs.count()))
                 )
