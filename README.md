@@ -15,7 +15,7 @@ La nueva GUI PySide6 conserva las cinco secciones de la aplicación original:
 - **Cuarentena:** restaurar archivos, eliminar carpetas definitivamente o vaciar elementos antiguos.
 - **Texturas:** escanear imágenes grandes, estimar ahorro y reducirlas con opción de cancelar.
 
-La nueva GUI utiliza la paleta **Dracula UI**, incluye iconos sencillos, permite reorganizar las pestañas y recuerda el orden elegido. En Productos, los nombres comerciales tienen prioridad y los elementos se ordenan primero por estado (En prueba antes que Conservado). Los árboles permanecen contraídos hasta que se expanden manualmente.
+La nueva GUI utiliza la paleta **Dracula UI**. Los iconos se limitan a las cinco pestañas superiores; los botones de acción conservan solo sus etiquetas de texto. Las pestañas se pueden reorganizar y el orden elegido queda guardado. En Productos, los nombres comerciales tienen prioridad y los elementos se ordenan primero por estado (En prueba antes que Conservado). Los árboles permanecen contraídos hasta que se expanden manualmente.
 La lógica de negocio se conserva en `core/manager.py`. El código original Tkinter se mantiene como respaldo histórico en `archive/original-tkinter/`.
 
 ## Estructura
