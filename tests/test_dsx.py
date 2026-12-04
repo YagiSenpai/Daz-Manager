@@ -113,6 +113,21 @@ class DsxPackageTests(unittest.TestCase):
             self.assertTrue(meta["manifest_present"])
             self.assertTrue(meta["supplement_present"])
 
+    def test_runtime_support_dsx_provides_commercial_name_when_root_supplement_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            archive = Path(folder) / "support-name.zip"
+            write_zip(archive, {
+                "Content/People/Test/Figure.duf": "{}",
+                "Content/Runtime/Support/DAZ_3D_12345_Internal_Name.dsx": (
+                    '<Metadata><Product VALUE="Commercial Product Name"/></Metadata>'
+                ),
+            })
+
+            meta = dm.zip_meta(archive)
+
+            self.assertEqual(meta["nombre"], "Commercial Product Name")
+            self.assertFalse(meta["supplement_present"])
+
     def test_nested_runtime_support_dsx_files_are_installed_without_root_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             archive = Path(folder) / "nested-dsx.zip"
