@@ -16,7 +16,7 @@ Idea:
 Solo usa la librería estándar de Python (3.8 o superior).
 No pongas este script dentro de tu librería de contenido.
 """
-import html
+import xml.etree.ElementTree as ET
 import io
 import json
 import os
@@ -41,8 +41,12 @@ QUARANTINE = DATA_DIR / "cuarentena"
 PENDING = DATA_DIR / "carpetas_pendientes.json"
 
 IGNORE_NAMES = {"thumbs.db", ".ds_store", "desktop.ini"}
-ZIP_IGNORE = {"manifest.dsx", "supplement.dsx"}
+ZIP_IGNORE = {"manifest.dsx", "supplement.dsx"}  # Solo se excluyen en la raíz del ZIP.
+MAX_DSX_BYTES = 5_000_000
 IS_WIN = os.name == "nt"
+
+class PackageManifestError(ValueError):
+    """El manifiesto DSX no puede procesarse de forma segura."""
 
 
 # ------------------------------------------------- archivos (Windows-friendly)
