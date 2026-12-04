@@ -212,7 +212,7 @@ def save_baseline(snap):
     if BASELINE.exists():
         shutil.copy2(BASELINE, DATA_DIR / "base.anterior.json")
     data = {v[0]: [v[1], v[2]] for v in snap.values()}
-    BASELINE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_json(BASELINE, data)
 
 
 def load_baseline():
@@ -1094,7 +1094,7 @@ def update_product(name, **fields):
         return False
     path = d.pop("_path")
     d.update(fields)
-    path.write_text(json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_json(path, d)
     return True
 
 
@@ -1352,6 +1352,8 @@ def _write_zip_member_temp(archive, info, dst, rel, max_side, installation_id, s
             reduced = reduce_image(original, os.path.splitext(rel)[1], max_side)
             if reduced and len(reduced[0]) < len(original):
                 data, reduction = reduced[0], (*reduced[1], *reduced[2])
+        except InstallationTransactionError:
+            raise
         except Exception:  # noqa: BLE001
             data, reduction = None, None
 
