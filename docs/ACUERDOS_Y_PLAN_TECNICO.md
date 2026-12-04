@@ -42,7 +42,7 @@ Los flujos que ya contempla la interfaz actual son:
 
 La prioridad funcional sigue siendo la instalación segura de assets. No se deben añadir sistemas de organización complejos durante esta fase.
 
-La interfaz debe mantener su capacidad de respuesta durante los análisis y operaciones largas, informar del progreso y evitar quedarse cargando indefinidamente. **Hay un problema de carga/lectura de la biblioteca que se debe reproducir y diagnosticar antes de declarar estable la versión Release.** No se debe asumir su causa sin examinarla.
+La interfaz debe mantener su capacidad de respuesta durante los análisis y operaciones largas e informar del progreso. La incidencia de carga indefinida de la biblioteca reportada durante el desarrollo fue corregida; no se considera una tarea pendiente ni debe reabrirse sin una regresión reproducible. Se conserva la prueba de aceptación con una biblioteca grande para vigilar que no reaparezca.
 
 ## 3. Flujo de instalación esperado
 
@@ -264,18 +264,21 @@ El uso de hash o de una verificación equivalente permite comprobar si el archiv
 
 Los siguientes puntos se observaron al revisar la rama main indicada al inicio del documento. Deben tenerse presentes al planificar la siguiente modificación.
 
-### 8.1. Tratamiento actual de DSX
+### 8.1. Tratamiento de DSX
 
-En core/manager.py:
+La implementación inicial tenía dos defectos: excluía por nombre base cualquier archivo llamado Manifest.dsx o Supplement.dsx, incluso dentro de Runtime/Support, y buscaba metadatos DSX en cualquier subcarpeta.
 
-- ZIP_IGNORE contiene manifest.dsx y supplement.dsx.
-- zip_scan excluye por nombre base, sin limitar la exclusión a la raíz del paquete. Esto puede descartar archivos con esos nombres dentro de rutas de contenido.
-- zip_meta busca Supplement.dsx y Manifest.dsx por nombre base y extrae de forma limitada ProductName y GlobalID.
-- No se interpretan todavía ProductStoreIDX, ProductFileGuid, InstallTypes, ProductTags ni la lista de archivos y acciones del manifiesto.
-- La instalación se guía por heurísticas de carpetas; no utiliza todavía las instrucciones TARGET/ACTION del manifiesto.
+En la rama de trabajo `fix/dsx-root-manifest-handling` se incorporó una primera corrección:
 
-Esto debe reemplazarse por un análisis explícito de los archivos de control de la raíz, con validación de entradas y preservación de los DSX de Runtime/Support.
+- Los archivos de control se reconocen únicamente cuando Manifest.dsx o Supplement.dsx están en la raíz del ZIP.
+- Los DSX anidados, incluidos Runtime/Support/Manifest.dsx y Runtime/Support/Supplement.dsx, se conservan como contenido instalable.
+- Si existe Manifest.dsx en la raíz, se lee como XML y las entradas File se resuelven explícitamente. El soporte inicial admite ACTION=Install y TARGET=Content.
+- Se comprueba que las rutas sean relativas, no contengan traversal, correspondan a archivos existentes en el ZIP y no creen destinos duplicados.
+- Acciones, destinos, elementos o atributos de plataforma/arquitectura no soportados bloquean el análisis del paquete. No se ejecutan comandos ni se emulan acciones de DIM.
+- Supplement.dsx se lee solo desde la raíz y se extraen ProductName, ProductStoreIDX, ProductFileGuid, InstallTypes y ProductTags. Manifest.dsx aporta GlobalID.
+- Los campos suplementarios obtenidos se guardan junto al registro del producto instalado.
 
+La documentación de Package Manifest de DAZ está marcada como WIP. Esta implementación es deliberadamente limitada: no representa compatibilidad completa con DIM y todavía debe verificarse con paquetes DAZ reales de distintas estructuras antes de ampliar su soporte.
 ### 8.2. Respaldo antes de reemplazar
 
 En ui/qt_main_window.py, on_install llama a dm.quarantine para los archivos diferentes, pero no comprueba el resultado de esa operación antes de continuar con la extracción.
@@ -306,10 +309,9 @@ Hay que revisar el comportamiento con directorios de unión, enlaces simbólicos
 
 ### 8.6. Carga de la biblioteca y estabilidad de la GUI
 
-Se reportó que el programa podía permanecer cargando la biblioteca indefinidamente. La causa no está establecida en este documento. Debe reproducirse con una biblioteca realista y analizarse el recorrido de archivos, las tareas en segundo plano, el refresco de la interfaz, la caché y los posibles ciclos o bloqueos.
+La incidencia por la que la interfaz permanecía cargando la biblioteca indefinidamente fue corregida durante la iteración anterior, según la validación del usuario. No se considera un defecto abierto en el estado actual del proyecto.
 
-No se debe declarar una versión Release hasta resolver o acotar este comportamiento y ejecutar las pruebas funcionales.
-
+Se mantiene el caso 18 de las pruebas de aceptación como protección contra regresiones: una biblioteca grande debe terminar el análisis o comunicar un estado útil, sin bloquear indefinidamente la interfaz. No se debe volver a investigar el problema antiguo sin evidencia de que haya reaparecido.
 ### 8.7. Reducción de texturas
 
 La función actual de reducción de texturas modifica archivos en su sitio y avisa que no crea un respaldo propio. Es una operación independiente del nuevo flujo transaccional de instalación. No debe considerarse plenamente reversible salvo que se conserve una copia original verificada o que se pueda restaurar de forma fiable desde el ZIP de origen y se compruebe que ese ZIP sigue disponible.
@@ -338,17 +340,20 @@ La siguiente fase debe cubrir al menos estos casos:
 18. Biblioteca grande: el análisis y la GUI deben terminar o informar de forma útil; no debe existir una carga indefinida.
 19. Rutas con enlaces o puntos de reanálisis: deben respetar la política de seguridad de rutas.
 20. ZIP duplicados en una selección múltiple: los conflictos de destino deben mostrarse antes de copiar.
+21. Manifest.dsx con suplemento raíz: deben extraerse GlobalID, ProductName, ProductStoreIDX, ProductFileGuid, ProductTags e InstallTypes cuando existan.
+22. Manifiestos raíz duplicados, XML malformado, DTD/ENTITY, rutas ausentes o destinos duplicados: debe bloquearse el análisis sin modificar la biblioteca.
+23. Manifest.dsx con referencias relativas a Content, con o sin carpeta envoltorio: cada referencia válida debe resolverse a la ruta final correcta.
 
 ## 10. Orden recomendado para la siguiente fase
 
 Para evitar mezclar cambios y facilitar la verificación, se recomienda avanzar en este orden:
 
-1. **Resolver y reproducir la carga indefinida de la biblioteca.** Confirmar la causa y crear pruebas para que no reaparezca.
-2. **Diseñar el modelo de instalación y su manifiesto.** Definir claramente estados, propietarios, hashes, respaldos y restauración.
-3. **Corregir el análisis de ZIP y DSX.** Primero identificar archivos de control y entradas soportadas; después resolver rutas.
-4. **Implementar el respaldo selectivo obligatorio.** Cualquier fallo de respaldo debe impedir el reemplazo.
-5. **Implementar instalación transaccional y rollback.** Verificar tanto el éxito como los errores parciales.
-6. **Ajustar conservación, descarte, reparación y desinstalación.** Considerar archivos compartidos y modificaciones posteriores.
+1. **Completar y validar el análisis de ZIP y DSX.** Confirmar el comportamiento de Manifest.dsx y Supplement.dsx con paquetes DAZ reales y mantener pruebas para DSX de Runtime/Support.
+2. **Diseñar el modelo de instalación y su manifiesto propio.** Definir claramente estados, propietarios, hashes, respaldos y restauración, sin intentar replicar el formato interno de DIM.
+3. **Implementar el respaldo selectivo obligatorio.** Cualquier fallo de respaldo debe impedir el reemplazo.
+4. **Implementar instalación transaccional y rollback.** Verificar tanto el éxito como los errores parciales.
+5. **Ajustar conservación, descarte, reparación y desinstalación.** Considerar archivos compartidos y modificaciones posteriores.
+6. **Verificar la actualización de BASE y el estado En prueba.** BASE solo debe cambiar cuando el usuario confirme que conserva el producto.
 7. **Probar la interfaz completa con Dracula UI.** Conservar los flujos existentes mientras se mejora la seguridad del instalador.
 8. **Ejecutar pruebas de aceptación y revisar el proyecto antes de publicar una Release.**
 
