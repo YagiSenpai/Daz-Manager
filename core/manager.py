@@ -1402,6 +1402,10 @@ def _rollback_installation_data(lib, manifest_path, manifest, remove_product_rec
          if data.get("instalacion_id") == current_install_id),
         None,
     )
+    current_product_data = products.get(current_product) if current_product else None
+    accepted_product = bool(
+        current_product_data and current_product_data.get("estado") == "conservado"
+    )
     shared_owners = {}
     for name, data in products.items():
         if name == current_product:
@@ -1535,6 +1539,27 @@ def _rollback_installation_data(lib, manifest_path, manifest, remove_product_rec
     if result["conflictos"]:
         manifest["status"] = "rollback_incomplete"
     else:
+        # Si el usuario ya había conservado el producto, BASE debe reflejar
+        # los originales restaurados y dejar de registrar los archivos nuevos.
+        if remove_product_record and accepted_product:
+            baseline = load_baseline()
+            if baseline is not None:
+                updated_baseline = dict(baseline)
+                for item in entries:
+                    if item.get("status") != "rolled_back":
+                        continue
+                    rel = item["rel"]
+                    original = item.get("original") or {}
+                    if original.get("backup"):
+                        dst = target(lib, rel)
+                        if dst and dst.is_file():
+                            stat_result = os.stat(lp(dst))
+                            updated_baseline[rel.casefold()] = (
+                                rel, stat_result.st_size, stat_result.st_mtime_ns
+                            )
+                    else:
+                        updated_baseline.pop(rel.casefold(), None)
+                save_baseline(updated_baseline)
         manifest["status"] = "rolled_back"
         if remove_product_record:
             _remove_product_record_for_installation(current_install_id)
