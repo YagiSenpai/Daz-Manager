@@ -30,7 +30,7 @@ Su función prioritaria es tomar un paquete ZIP, identificar su contenido, coloc
 
 ## 2. Alcance de la interfaz
 
-La interfaz gráfica debe permitir probar la experiencia completa de instalación, no ser una demostración reducida. Se quiere conservar la funcionalidad que ya existía en la aplicación original y mantener el estilo visual **Dracula UI**.
+La interfaz gráfica debe permitir probar la experiencia completa de instalación, no ser una demostración reducida. Se quiere conservar la funcionalidad que ya existía en la aplicación original y mantener un estilo visual coherente; en la iteración actual se adopta **Catppuccin Mocha** con iconos **Lucide Outline**.
 
 Los flujos que ya contempla la interfaz actual son:
 
@@ -385,7 +385,7 @@ La siguiente fase debe cubrir al menos estos casos:
 - Las pestañas admiten arrastrar y soltar; el orden se conserva en la configuración local. La navegación interna utiliza la referencia a cada pestaña, no una posición fija.
 - La prioridad predeterminada de Productos es: En prueba, Conservado y registros históricos sin estado. Cada grupo se ordena por nombre comercial.
 - Los iconos de navegación se limitan a las cinco pestañas superiores. Se retiraron de los botones de acción.
-- Se documentaron temas alternativos y familias de iconos para evaluarlos antes de modificar el tema activo.
+- Se cambió el tema activo a Catppuccin Mocha y se adoptó Lucide Outline para las cinco pestañas superiores. Los iconos SVG están embebidos, con malva para la pestaña activa y texto secundario para las inactivas; los botones de acción siguen sin iconos.
 - Se retiraron del repositorio las bases, los registros de una biblioteca particular, informes, paquetes DAZ de muestra, copia de la biblioteca sombra y una instantánea duplicada/compilada. La carpeta `daz_manager_datos/` se genera localmente y está excluida de Git. Las pruebas usan ZIP sintéticos temporales.
 - Se conserva el código histórico Tkinter, los tests, los documentos técnicos y el lanzador actual de respaldo. No se elimina código que siga requerido por compatibilidad.
 
@@ -419,7 +419,7 @@ Estas páginas se utilizaron para establecer la distinción entre manifiestos de
 
 - Este documento es el punto de partida funcional y técnico. Debe leerse antes de proponer cambios.
 - El objetivo inmediato sigue siendo un instalador fiable y simple, no un organizador avanzado de assets.
-- La GUI debe conservar las funciones originales que se quieren probar y mantener Dracula UI.
+- La GUI debe conservar las funciones originales que se quieren probar y usar Catppuccin Mocha con Lucide Outline, manteniendo los iconos solo en las cinco pestañas superiores.
 - El código debe examinarse con cuidado antes de cambiarlo; no se deben asumir causas de errores que todavía no se hayan reproducido.
 - El usuario descarga el proyecto desde GitHub mediante **Code → Download ZIP** y no utiliza Git localmente. En cada iteración se debe proporcionar un enlace ZIP actualizado de la rama de trabajo y recordar que `daz_manager_datos/` local no debe sobrescribirse.
 - Cuando se alcance una versión candidata a Release, debe revisarse el conjunto completo, ejecutar las pruebas y publicar únicamente lo que sea necesario y esté verificado.
