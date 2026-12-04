@@ -853,8 +853,9 @@ def action_zip(lib):
         return
     try:
         files, skipped = zip_files(zp)
-    except zipfile.BadZipFile:
-        print("El ZIP está dañado o no es un ZIP válido.")
+    except (zipfile.BadZipFile, PackageManifestError) as exc:
+        print(f"No se puede analizar el ZIP: {exc}")
+        return
         return
     present = []
     for r in files:
@@ -968,32 +969,44 @@ def action_quarantine(lib):
 
 # ------------------------------------------------- metadatos y ruta en Daz Studio
 def zip_meta(zpath):
-    """Nombre comercial (Supplement.dsx), número de producto (IM00046669-01) y GlobalID."""
+    """Metadatos de los DSX de control ubicados en la raíz del ZIP."""
     name = Path(zpath).name
-    meta = {"zip": str(zpath), "zip_nombre": name, "nombre": None,
-            "global_id": None, "producto_id": None, "parte": None}
-    m = re.search(r"IM0*(\d+)-(\d+)", name, re.I)
-    if m:
-        meta["producto_id"], meta["parte"] = m.group(1), int(m.group(2))
-    try:
-        with zipfile.ZipFile(zpath) as z:
-            for i in z.infolist():
-                base = i.filename.replace("\\", "/").rsplit("/", 1)[-1].lower()
-                if base not in ("supplement.dsx", "manifest.dsx") or i.file_size > 5_000_000:
-                    continue
-                txt = z.read(i.filename).decode("utf-8", "replace")
-                if base == "supplement.dsx" and not meta["nombre"]:
-                    mm = re.search(r'<ProductName\s+VALUE="([^"]*)"', txt)
-                    if mm:
-                        meta["nombre"] = html.unescape(mm.group(1)).strip() or None
-                elif base == "manifest.dsx" and not meta["global_id"]:
-                    mm = re.search(r'<GlobalID\s+VALUE="([^"]*)"', txt)
-                    if mm:
-                        meta["global_id"] = mm.group(1)
-    except (zipfile.BadZipFile, OSError, KeyError):
-        pass
-    return meta
+    meta = {
+        "zip": str(zpath),
+        "zip_nombre": name,
+        "nombre": None,
+        "global_id": None,
+        "producto_id": None,
+        "parte": None,
+        "product_store_idx": None,
+        "product_file_guid": None,
+        "product_tags": [],
+        "install_types": [],
+        "user_order_date": None,
+        "installer_date": None,
+        "manifest_present": False,
+        "supplement_present": False,
+    }
+    match = re.search(r"IM0*([0-9]+)-([0-9]+)", name, re.I)
+    if match:
+        meta["producto_id"], meta["parte"] = match.group(1), int(match.group(2))
 
+    with zipfile.ZipFile(zpath) as z:
+        manifest = _read_dsx_root(z, "Manifest.dsx", "DAZInstallManifest")
+        supplement = _read_dsx_root(z, "Supplement.dsx", "ProductSupplement")
+        meta["manifest_present"] = manifest is not None
+        meta["supplement_present"] = supplement is not None
+        if manifest is not None:
+            meta["global_id"] = _dsx_value(manifest, "GlobalID")
+        if supplement is not None:
+            meta["nombre"] = _dsx_value(supplement, "ProductName")
+            meta["product_store_idx"] = _dsx_value(supplement, "ProductStoreIDX")
+            meta["product_file_guid"] = _dsx_value(supplement, "ProductFileGuid")
+            meta["product_tags"] = _dsx_csv(supplement, "ProductTags")
+            meta["install_types"] = _dsx_csv(supplement, "InstallTypes")
+            meta["user_order_date"] = _dsx_value(supplement, "UserOrderDate")
+            meta["installer_date"] = _dsx_value(supplement, "InstallerDate")
+    return meta
 
 DAZ_ITEMS = {".duf", ".dsa", ".dse", ".dsb"}          # lo que lista el Content Library
 SUPPORT_TOP = {"data", "runtime", "documentation"}     # soporte: no salen como ítems
