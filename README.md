@@ -97,20 +97,17 @@ $env:QT_QPA_PLATFORM = "offscreen"
 python -m unittest discover -s tests -v
 ```
 
-## Importante: probar la rama de desarrollo
+## Versión estable
 
-Los cambios de PySide6 todavía están en la rama `refactor/fase-1-estructura`
-y en el Pull Request #1. No están todavía en `main`.
-
-Para obtener esta versión mediante Git:
+La GUI PySide6 es la interfaz principal y se publica desde la rama `main`.
+Para actualizar una copia local:
 
 ```powershell
-git fetch origin
-git switch refactor/fase-1-estructura
+git switch main
 git pull
 ```
 
-Después, ejecuta `iniciar_ventana.bat`.
+Después, inicia `iniciar_ventana.bat`.
 
 ## Seguridad
 
