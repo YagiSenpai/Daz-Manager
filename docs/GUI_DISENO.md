@@ -1,7 +1,7 @@
 # Diseño de la interfaz gráfica de Daz Manager
 
 **Estado:** cinco flujos originales implementados en PySide6; pendiente validación final en Windows y biblioteca DAZ real.  
-**Dirección visual:** minimalista, amigable y con la paleta Dracula UI de la versión anterior.
+**Dirección visual:** minimalista y amigable, con Catppuccin Mocha como tema activo y Lucide Outline para la navegación.
 
 ## 1. Objetivo
 
@@ -19,44 +19,43 @@ Prioridades:
 ## 2. Tecnología y apariencia
 
 - **PySide6 con Qt Widgets.**
-- Tema **Dracula UI**, utilizando como referencia la paleta de la GUI anterior:
-  - Fondo: `#282a36`
-  - Superficie: `#21222c`
-  - Bordes: `#44475a`
-  - Texto: `#f8f8f2`
-  - Comentarios y texto secundario: `#6272a4`
-  - Cian: `#8be9fd`
-  - Verde: `#50fa7b`
-  - Naranja: `#ffb86c`
-  - Rosa: `#ff79c6`
-  - Púrpura: `#bd93f9`
-  - Rojo: `#ff5555`
-  - Amarillo: `#f1fa8c`
+- Tema activo **Catppuccin Mocha**:
+  - Base/fondo: `#1e1e2e`
+  - Mantle/superficie: `#181825`
+  - Surface 0/bordes: `#313244`
+  - Texto: `#cdd6f4`
+  - Texto secundario: `#a6adc8`
+  - Cian cielo: `#89dceb`
+  - Verde: `#a6e3a1`
+  - Naranja melocotón: `#fab387`
+  - Rosa: `#f5c2e7`
+  - Malva: `#cba6f7`
+  - Rojo: `#f38ba8`
+  - Amarillo: `#f9e2af`
 - Tipografía de referencia: Consolas, con sustitución del sistema si no está disponible.
 - No usar fondos animados, transparencias ni adornos que no ayuden a completar una tarea.
 - Los únicos iconos de navegación deben aparecer en las cinco pestañas superiores. Los botones de acción usan texto sin iconos. Las miniaturas de assets son vistas previas y no forman parte del sistema de iconografía.
 
 ## 2.1. Alternativas visuales en evaluación
 
-Dracula UI sigue siendo el tema activo. Las siguientes paletas son candidatas para comparar antes de implementar un selector de temas; no deben sustituir Dracula automáticamente.
+Catppuccin Mocha es el tema activo elegido para esta iteración. Las demás paletas permanecen como referencias visuales; todavía no existe un selector de temas.
 
 | Tema | Fondo | Superficie | Texto | Acentos |
 |---|---|---|---|---|
-| **Dracula** (actual) | `#282a36` | `#21222c` | `#f8f8f2` | Púrpura `#bd93f9`, cian `#8be9fd`, rosa `#ff79c6` |
+| **Catppuccin Mocha (activo)** | `#1e1e2e` | `#181825` | `#cdd6f4` | Malva `#cba6f7`, azul `#89b4fa`, teal `#94e2d5` |
+| **Dracula** | `#282a36` | `#21222c` | `#f8f8f2` | Púrpura `#bd93f9`, cian `#8be9fd`, rosa `#ff79c6` |
 | **Tokyo Night** | `#1a1b26` | `#24283b` | `#c0caf5` | Azul `#7aa2f7`, violeta `#bb9af7`, cian `#7dcfff` |
-| **Catppuccin Mocha** | `#1e1e2e` | `#181825` | `#cdd6f4` | Malva `#cba6f7`, azul `#89b4fa`, teal `#94e2d5` |
 | **Nord** | `#2e3440` | `#3b4252` | `#eceff4` | Hielo `#88c0d0`, azul `#81a1c1`, acero `#5e81ac` |
 | **One Dark** | `#282c34` | `#21252b` | `#abb2bf` | Azul `#61afef`, violeta `#c678dd`, verde `#98c379` |
 | **Gruvbox Dark** | `#282828` | `#3c3836` | `#ebdbb2` | Amarillo `#fabd2f`, verde `#b8bb26`, rojo `#fb4934` |
 
 ### Estilos de iconos para las pestañas
 
-- **Lucide / Tabler Outline:** líneas limpias, grosor uniforme y poco peso visual. Es la primera opción recomendada para conservar la estética minimalista de Dracula.
-- **Material Symbols Rounded:** trazos redondeados y aspecto más suave.
-- **Fluent UI Regular:** apariencia sobria y familiar en aplicaciones Windows.
-- **Phosphor Regular:** formas geométricas amables, con variantes Regular, Bold y Duotone.
-
-La propuesta inicial es utilizar una sola familia, iconos monocromáticos de 18–20 px y el color de acento únicamente en la pestaña activa. No mezclar familias ni aplicar iconos a botones. Los cinco símbolos deben representar, respectivamente, abrir paquete, detección/escaneo, productos, cuarentena y texturas.
+- Se adopta **Lucide Outline**: trazo uniforme, geometría sencilla y apariencia ligera.
+- Los iconos se renderizan a 20 px desde SVG embebido en el código, por lo que no requieren archivos externos, CDN ni paquetes adicionales.
+- La pestaña activa utiliza el acento malva (`#cba6f7`); las inactivas usan texto secundario (`#a6adc8`).
+- Mapeo fijo: `package-open` (Instalar ZIP), `scan-search` (Detección manual), `boxes` (Productos), `archive` (Cuarentena) e `image` (Texturas).
+- No se mezclan familias ni se aplican iconos a botones de acción. Las miniaturas `.duf.png` continúan siendo vistas previas de assets.
 
 ## 3. Secciones principales
 
