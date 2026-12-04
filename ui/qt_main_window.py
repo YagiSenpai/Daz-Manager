@@ -1587,7 +1587,7 @@ class DazManagerWindow(QMainWindow):
                     0,
                 )
                 if action == "go":
-                    self.tabs.setCurrentIndex(2)
+                    self.tabs.setCurrentWidget(self.products_tab)
             if old:
                 action = self.choose(
                     "Cuarentena antigua",
@@ -2531,7 +2531,7 @@ class DazManagerWindow(QMainWindow):
             return
         if not self.confirm(
             "Restaurar texturas",
-            f"Se volverán a extraer del ZIP las texturas originales de «{name}».\n"
+            f"Se volverán a extraer del ZIP las texturas originales de «{label}».\n"
             "Ocuparán más espacio otra vez.",
             "Restaurar",
         ):
