@@ -612,6 +612,44 @@ def _dsx_csv(root, element_name):
     return [part.strip() for part in value.split(",") if part.strip()] if value else []
 
 
+def dsx_product_name(raw, filename=None):
+    """Extrae el nombre comercial de un DSX de soporte, con fallback conservador."""
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8")
+    if not isinstance(raw, (bytes, bytearray)) or len(raw) > MAX_DSX_BYTES:
+        raw = b""
+
+    if raw:
+        try:
+            decoded = bytes(raw).decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                decoded = bytes(raw).decode("utf-16")
+            except UnicodeDecodeError:
+                decoded = ""
+        upper = decoded.upper()
+        if decoded and "<!DOCTYPE" not in upper and "<!ENTITY" not in upper:
+            try:
+                root = ET.fromstring(decoded)
+            except ET.ParseError:
+                root = None
+            if root is not None:
+                for wanted in ("productname", "product"):
+                    for element in root.iter():
+                        if _xml_local_name(element.tag).casefold() != wanted:
+                            continue
+                        value = (element.attrib.get("VALUE") or "").strip()
+                        if value:
+                            return value
+
+    if filename:
+        stem = Path(str(filename).replace("\\", "/")).stem
+        match = re.match(r"^(.*?)_(\d+)_(.+)$", stem)
+        if match:
+            return match.group(3).replace("_", " ").strip() or None
+    return None
+
+
 def _validate_supported_install_types(supplement_root):
     """Solo admite paquetes de contenido; Software/Plugin requieren otro destino."""
     types = _dsx_csv(supplement_root, "InstallTypes")
@@ -1053,6 +1091,27 @@ def zip_meta(zpath):
             meta["install_types"] = _dsx_csv(supplement, "InstallTypes")
             meta["user_order_date"] = _dsx_value(supplement, "UserOrderDate")
             meta["installer_date"] = _dsx_value(supplement, "InstallerDate")
+
+        # Supplement.dsx de la raíz tiene prioridad. Si falta ProductName,
+        # se intenta recuperar el nombre comercial de Runtime/Support/*.dsx.
+        if not meta["nombre"]:
+            support_files = sorted(
+                (
+                    info for info in z.infolist()
+                    if not info.is_dir()
+                    and len(info.filename.replace("\\", "/").split("/")) >= 3
+                    and info.filename.replace("\\", "/").split("/")[0].casefold() == "runtime"
+                    and info.filename.replace("\\", "/").split("/")[1].casefold() == "support"
+                    and info.filename.casefold().endswith(".dsx")
+                    and info.file_size <= MAX_DSX_BYTES
+                ),
+                key=lambda info: info.filename.casefold(),
+            )
+            for info in support_files:
+                candidate = dsx_product_name(z.read(info), info.filename)
+                if candidate:
+                    meta["nombre"] = candidate
+                    break
     return meta
 
 DAZ_ITEMS = {".duf", ".dsa", ".dse", ".dsb"}          # lo que lista el Content Library
