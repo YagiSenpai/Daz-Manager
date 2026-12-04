@@ -691,8 +691,8 @@ class DazManagerWindow(QMainWindow):
             self.tabs.setTabIcon(index, style.standardIcon(standard_icon))
         self._restore_tab_order()
         self.tabs.tabBar().tabMoved.connect(self._save_tab_order)
-        self._apply_button_icons()
         root.addWidget(self.tabs, 1)
+        self._apply_button_icons()
 
         self.setCentralWidget(central)
         self.status_label = QLabel("Listo.")
