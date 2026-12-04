@@ -22,8 +22,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import QEvent, QObject, QRunnable, QThreadPool, Qt, QTimer, Signal, QSize, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QBrush, QImageReader, QIcon, QPixmap
+from PySide6.QtCore import QByteArray, QEvent, QObject, QRunnable, QThreadPool, Qt, QTimer, Signal, QSize, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QBrush, QImageReader, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QAbstractItemView,
@@ -50,27 +51,104 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
-    QStyle,
     QStyleFactory,
 )
 
 from core import manager as dm
 
 
-# Paleta Dracula de la GUI original.
-BG = "#282a36"
-DARK = "#21222c"
-LINE = "#44475a"
-FG = "#f8f8f2"
-COMMENT = "#6272a4"
-CYAN = "#8be9fd"
-GREEN = "#50fa7b"
-ORANGE = "#ffb86c"
-PINK = "#ff79c6"
-PURPLE = "#bd93f9"
-RED = "#ff5555"
-YELLOW = "#f1fa8c"
+# Paleta Catppuccin Mocha.
+BG = "#1e1e2e"
+DARK = "#181825"
+LINE = "#313244"
+FG = "#cdd6f4"
+COMMENT = "#a6adc8"
+CYAN = "#89dceb"
+GREEN = "#a6e3a1"
+ORANGE = "#fab387"
+PINK = "#f5c2e7"
+PURPLE = "#cba6f7"
+RED = "#f38ba8"
+YELLOW = "#f9e2af"
 FONT_FAMILY = "Consolas"
+
+# Iconos Lucide Outline embebidos: no requieren descargas ni archivos externos.
+LUCIDE_TAB_ICONS = {
+    "Instalar ZIP": "package-open",
+    "Detección manual": "scan-search",
+    "Productos": "boxes",
+    "Cuarentena": "archive",
+    "Texturas": "image",
+}
+LUCIDE_ICON_PATHS = {
+    "package-open": (
+        '<path d="M12 22v-9" />'
+        '<path d="M15.17 2.21a1.67 1.67 0 0 1 1.63 0L21 4.57a1.93 1.93 0 0 1 0 3.36L8.82 14.79a1.66 1.66 0 0 1-1.64 0L3 12.43a1.93 1.93 0 0 1 0-3.36z" />'
+        '<path d="M20 13v3.87a2.06 2.06 0 0 1-1.11 1.83l-6 3.08a1.93 1.93 0 0 1-1.78 0l-6-3.08A2.06 2.06 0 0 1 4 16.87V13" />'
+        '<path d="M21 12.43a1.93 1.93 0 0 0 0-3.36L8.83 2.2a1.64 1.64 0 0 0-1.63 0L3 4.57a1.93 1.93 0 0 0 0 3.36l12.18 6.86a1.64 1.64 0 0 0 1.63 0z" />'
+    ),
+    "scan-search": (
+        '<path d="M3 7V5a2 2 0 0 1 2-2h2" />'
+        '<path d="M17 3h2a2 2 0 0 1 2 2v2" />'
+        '<path d="M21 17v2a2 2 0 0 1-2 2h-2" />'
+        '<path d="M7 21H5a2 2 0 0 1-2-2v-2" />'
+        '<circle cx="12" cy="12" r="3" />'
+        '<path d="m16 16-1.9-1.9" />'
+    ),
+    "boxes": (
+        '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" />'
+        '<path d="m7 16.5-4.74-2.85" />'
+        '<path d="m7 16.5 5-3" />'
+        '<path d="M7 16.5v5.17" />'
+        '<path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" />'
+        '<path d="m17 16.5-5-3" />'
+        '<path d="m17 16.5 4.74-2.85" />'
+        '<path d="M17 16.5v5.17" />'
+        '<path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" />'
+        '<path d="M12 8 7.26 5.15" />'
+        '<path d="m12 8 4.74-2.85" />'
+        '<path d="M12 13.5V8" />'
+    ),
+    "archive": (
+        '<rect width="20" height="5" x="2" y="3" rx="1" />'
+        '<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />'
+        '<path d="M10 12h4" />'
+    ),
+    "image": (
+        '<rect width="18" height="18" x="3" y="3" rx="2" ry="2" />'
+        '<circle cx="9" cy="9" r="2" />'
+        '<path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />'
+    ),
+}
+_LUCIDE_ICON_CACHE: dict[tuple[str, str, int], QIcon] = {}
+
+
+def _lucide_icon(name: str, color: str, size: int = 20) -> QIcon:
+    """Renderiza un icono Lucide monocromo a QIcon para las pestañas."""
+    key = (name, color, size)
+    cached = _LUCIDE_ICON_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    paths = LUCIDE_ICON_PATHS.get(name)
+    if paths is None:
+        return QIcon()
+    markup = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+        f'viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" '
+        f'stroke-linecap="round" stroke-linejoin="round">{paths}</svg>'
+    )
+    renderer = QSvgRenderer(QByteArray(markup.encode("utf-8")))
+    if not renderer.isValid():
+        return QIcon()
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    icon = QIcon(pixmap)
+    _LUCIDE_ICON_CACHE[key] = icon
+    return icon
 
 MAX_TREE_FILES = 3000
 DEFAULT_LIBRARY = Path(r"C:\Users\Public\Documents\My DAZ 3D Library")
@@ -370,7 +448,7 @@ class LocationsDialog(QDialog):
             chunks.append(f'<p style="color:{CYAN};font-weight:bold;font-size:11pt;">{html.escape(name)}</p>')
             if extra:
                 chunks.append(f'<p style="color:{YELLOW};">{html.escape(extra)}</p>')
-            chunks.append('<p style="color:#6272a4;">Búscalo en Daz Studio, pestaña Content Library:</p>')
+            chunks.append('<p style="color:{COMMENT};">Búscalo en Daz Studio, pestaña Content Library:</p>')
             views = dm.daz_view(rels)
             for view in views[:6]:
                 path_text = dm.daz_path(lib_name, view["ruta"])
@@ -387,7 +465,7 @@ class LocationsDialog(QDialog):
                     )
             if not views:
                 chunks.append(
-                    '<p style="color:#f1fa8c;">No aparece como ítem: son archivos de soporte '
+                    f'<p style="color:{YELLOW};">No aparece como ítem: son archivos de soporte '
                     '(por ejemplo morphs, que se usan desde Parameters).</p>'
                 )
             if self.first_path is None and rels:
@@ -512,7 +590,7 @@ class DazManagerWindow(QMainWindow):
         self._active_done: Optional[Callable[[Any], None]] = None
 
         dm.ensure_dirs()
-        self._apply_dracula()
+        self._apply_catppuccin_mocha()
         self._build_ui()
         self._bind_keys()
 
@@ -532,7 +610,7 @@ class DazManagerWindow(QMainWindow):
                 QTimer.singleShot(0, self.close)
 
     # ------------------------------------------------------------- apariencia
-    def _apply_dracula(self) -> None:
+    def _apply_catppuccin_mocha(self) -> None:
         app = QApplication.instance()
         if app is not None:
             app.setStyle(QStyleFactory.create("Fusion"))
@@ -592,7 +670,7 @@ class DazManagerWindow(QMainWindow):
                 selection-background-color: {LINE};
             }}
             QTreeWidget {{
-                background: {DARK}; alternate-background-color: #252733;
+                background: {DARK}; alternate-background-color: {BG};
                 color: {FG}; border: 1px solid {LINE};
                 selection-background-color: {LINE}; selection-color: {FG};
                 outline: 0; show-decoration-selected: 1;
@@ -664,6 +742,7 @@ class DazManagerWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(False)
         self.tabs.setMovable(True)
+        self.tabs.setIconSize(QSize(20, 20))
         self._tab_zip()
         self._tab_manual()
         self._tab_products()
@@ -678,18 +757,9 @@ class DazManagerWindow(QMainWindow):
             "Texturas": self.textures_tab,
         }
         self.tabs.currentChanged.connect(self._on_tab)
-        style = QApplication.style()
-        tab_icons = {
-            "Instalar ZIP": QStyle.StandardPixmap.SP_DialogOpenButton,
-            "Detección manual": QStyle.StandardPixmap.SP_ComputerIcon,
-            "Productos": QStyle.StandardPixmap.SP_DirIcon,
-            "Cuarentena": QStyle.StandardPixmap.SP_TrashIcon,
-            "Texturas": QStyle.StandardPixmap.SP_FileDialogDetailedView,
-        }
-        for title, standard_icon in tab_icons.items():
-            index = self.tabs.indexOf(self._tab_widgets[title])
-            self.tabs.setTabIcon(index, style.standardIcon(standard_icon))
+        self.tabs.currentChanged.connect(self._update_tab_icons)
         self._restore_tab_order()
+        self._update_tab_icons()
         self.tabs.tabBar().tabMoved.connect(self._save_tab_order)
         root.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
@@ -706,6 +776,15 @@ class DazManagerWindow(QMainWindow):
         self.cancel_button.clicked.connect(self._cancel_tex)
         self.statusBar().addPermanentWidget(self.cancel_button)
         self.refresh_buttons()
+
+    def _update_tab_icons(self, *_args: Any) -> None:
+        """Aplica iconos Lucide y acentúa solo el de la pestaña activa."""
+        active_widget = self.tabs.currentWidget()
+        for index in range(self.tabs.count()):
+            title = self.tabs.tabText(index)
+            icon_name = LUCIDE_TAB_ICONS.get(title)
+            color = PURPLE if self.tabs.widget(index) is active_widget else COMMENT
+            self.tabs.setTabIcon(index, _lucide_icon(icon_name, color, 20))
 
     def _restore_tab_order(self) -> None:
         """Restaura el orden personalizado de pestañas guardado en config.json."""
@@ -1236,12 +1315,12 @@ class DazManagerWindow(QMainWindow):
             lines.append(f"<p style='color:{COMMENT};'>En Daz Studio, pestaña Content Library:</p>")
             folder = parts if is_directory else parts[:-1]
             if folder and folder[0].casefold() in dm.SUPPORT_TOP:
-                lines.append("<p style='color:#f1fa8c;'>Archivos de soporte: no aparecen como ítems.</p>")
+                lines.append(f"<p style='color:{YELLOW};'>Archivos de soporte: no aparecen como ítems.</p>")
             elif folder:
                 lines.append(f"<p style='color:{GREEN};'>{html.escape(dm.daz_path(self.lib.name, folder))}</p>")
             target = (self.lib.joinpath(*parts), not is_directory)
         else:
-            lines.append("<p style='color:#6272a4;'>En Daz Studio, pestaña Content Library:</p>")
+            lines.append(f"<p style='color:{COMMENT};'>En Daz Studio, pestaña Content Library:</p>")
             views = dm.daz_view(rels)
             for view in views[:6]:
                 lines.append(f"<p style='color:{GREEN};'>{html.escape(dm.daz_path(self.lib.name, view['ruta']))}</p>")
@@ -1257,7 +1336,7 @@ class DazManagerWindow(QMainWindow):
                     )
             if not views and rels:
                 lines.append(
-                    "<p style='color:#f1fa8c;'>No aparece como ítem: son archivos de soporte "
+                    f"<p style='color:{YELLOW};'>No aparece como ítem: son archivos de soporte "
                     "(por ejemplo morphs, que se usan desde Parameters).</p>"
                 )
             if rels:
