@@ -17,6 +17,7 @@ Solo usa la librería estándar de Python (3.8 o superior).
 No pongas este script dentro de tu librería de contenido.
 """
 import xml.etree.ElementTree as ET
+import hashlib
 import io
 import json
 import os
@@ -27,6 +28,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -38,6 +40,7 @@ CONFIG = DATA_DIR / "config.json"
 BASELINE = DATA_DIR / "base.json"
 PRODUCTS = DATA_DIR / "productos"
 QUARANTINE = DATA_DIR / "cuarentena"
+INSTALLATIONS = DATA_DIR / "instalaciones"
 PENDING = DATA_DIR / "carpetas_pendientes.json"
 
 IGNORE_NAMES = {"thumbs.db", ".ds_store", "desktop.ini"}
@@ -92,8 +95,40 @@ def move_file(src, dst):
 
 # ----------------------------------------------------------------- utilidades
 def ensure_dirs():
-    for d in (DATA_DIR, PRODUCTS, QUARANTINE):
+    for d in (DATA_DIR, PRODUCTS, QUARANTINE, INSTALLATIONS):
         d.mkdir(parents=True, exist_ok=True)
+
+
+def _atomic_write_json(path, data):
+    """Escribe JSON en temporal y lo sustituye solo cuando está completo."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+    try:
+        with open(lp(tmp), "x", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=1, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(lp(tmp), lp(path))
+    except Exception:
+        try:
+            os.remove(lp(tmp))
+        except OSError:
+            pass
+        raise
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    size = 0
+    with open(lp(path), "rb") as stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            size += len(chunk)
+            digest.update(chunk)
+    return size, digest.hexdigest()
 
 
 def human(n):
@@ -208,8 +243,7 @@ def save_product(name, files, origin, extra=None):
          "origen": origin,
          "archivos": sorted(files)}
     d.update(extra or {})
-    (PRODUCTS / (safe_name(name) + ".json")).write_text(
-        json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_json(PRODUCTS / (safe_name(name) + ".json"), d)
     return name
 
 
