@@ -1702,7 +1702,7 @@ class DazManagerWindow(QMainWindow):
             self._render_zip()
             self.refresh_buttons()
             if errors:
-                self.info("Problemas con algunos ZIP", "\\n".join(errors), "error")
+                self.info("Problemas con algunos ZIP", "\n".join(errors), "error")
 
         self.run_bg(work, done, "Analizando ZIP...")
 
