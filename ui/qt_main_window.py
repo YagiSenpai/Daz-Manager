@@ -692,8 +692,6 @@ class DazManagerWindow(QMainWindow):
         self._restore_tab_order()
         self.tabs.tabBar().tabMoved.connect(self._save_tab_order)
         root.addWidget(self.tabs, 1)
-        self._apply_button_icons()
-
         self.setCentralWidget(central)
         self.status_label = QLabel("Listo.")
         self.status_label.setObjectName("HintLabel")
@@ -708,31 +706,6 @@ class DazManagerWindow(QMainWindow):
         self.cancel_button.clicked.connect(self._cancel_tex)
         self.statusBar().addPermanentWidget(self.cancel_button)
         self.refresh_buttons()
-
-    def _apply_button_icons(self) -> None:
-        """Asigna iconos estándar discretos a las acciones principales."""
-        style = QApplication.style()
-        icons = {
-            "Instalar en la librería": QStyle.StandardPixmap.SP_DialogOpenButton,
-            "Quitar de la librería…": QStyle.StandardPixmap.SP_TrashIcon,
-            "Elegir ZIP…": QStyle.StandardPixmap.SP_DialogOpenButton,
-            "1. Crear / actualizar base": QStyle.StandardPixmap.SP_DirIcon,
-            "2. Detectar instalación nueva": QStyle.StandardPixmap.SP_ComputerIcon,
-            "Conservar como producto…": QStyle.StandardPixmap.SP_DialogOpenButton,
-            "Mandar a cuarentena…": QStyle.StandardPixmap.SP_TrashIcon,
-            "Desinstalar…": QStyle.StandardPixmap.SP_TrashIcon,
-            "Conservar": QStyle.StandardPixmap.SP_DialogOpenButton,
-            "Restaurar a la librería": QStyle.StandardPixmap.SP_DialogOpenButton,
-            "Eliminar definitivamente…": QStyle.StandardPixmap.SP_TrashIcon,
-            "Vaciar antiguas…": QStyle.StandardPixmap.SP_TrashIcon,
-            "Escanear": QStyle.StandardPixmap.SP_ComputerIcon,
-            "Reducir texturas…": QStyle.StandardPixmap.SP_FileDialogDetailedView,
-            "Restaurar texturas…": QStyle.StandardPixmap.SP_DialogOpenButton,
-        }
-        for button in self.findChildren(InteractiveButton):
-            icon = icons.get(button.text())
-            if icon is not None:
-                button.setIcon(style.standardIcon(icon))
 
     def _restore_tab_order(self) -> None:
         """Restaura el orden personalizado de pestañas guardado en config.json."""
