@@ -1003,7 +1003,14 @@ class DazManagerWindow(QMainWindow):
             if preview_path.is_file():
                 reader = QImageReader(str(preview_path))
                 reader.setAutoTransform(True)
-                reader.setScaledSize(QSize(88, 88))
+                original_size = reader.size()
+                if original_size.isValid():
+                    reader.setScaledSize(
+                        original_size.scaled(
+                            QSize(88, 88),
+                            Qt.AspectRatioMode.KeepAspectRatio,
+                        )
+                    )
                 image = reader.read()
                 if not image.isNull():
                     pixmap = QPixmap.fromImage(image)
