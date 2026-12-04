@@ -27,6 +27,18 @@ Este registro documenta las iteraciones principales, los problemas detectados y 
 | 4 dic 2026 | [PR #4](https://github.com/YagiSenpai/Daz-Manager/pull/4) | Con ZIP totalmente instalado, el botón parecía activo aunque no hubiera nada que copiar. | Estilo deshabilitado explícito y mensaje que explica que todos los archivos ya existen iguales. |
 | 4 dic 2026 | [PR #5](https://github.com/YagiSenpai/Daz-Manager/pull/5) | Los botones no daban respuesta contextual al pasar el puntero. | Cursor de mano en botones habilitados y cursor normal en controles deshabilitados. |
 
+## En desarrollo — tratamiento de paquetes DSX
+
+**PR #7:** [Handle DAZ package Manifest and Supplement DSX files safely](https://github.com/YagiSenpai/Daz-Manager/pull/7) · 4 de diciembre de 2026.
+
+- Se limita el reconocimiento de Manifest.dsx y Supplement.dsx de control a la raíz del ZIP; los archivos homónimos en Runtime/Support se conservan como contenido.
+- Se interpreta el Manifest.dsx raíz como XML y se admite únicamente ACTION=Install con TARGET=Content, con validación de rutas y referencias.
+- Se leen los campos de identidad del Supplement.dsx raíz. Los tipos Software, Plugin y desconocidos se bloquean porque todavía requieren flujos de instalación no soportados.
+- Se añadieron pruebas de regresión para manifiestos y suplementos. CI de Windows/Python 3.12: 27 pruebas correctas.
+- La incidencia anterior de carga indefinida de la biblioteca queda documentada como corregida; se mantiene como prueba de regresión.
+
+Esta iteración sigue en revisión y no representa una Release oficial. Falta validación con ZIP DAZ reales y una biblioteca DAZ real; el respaldo selectivo, la instalación transaccional y el rollback continúan pendientes.
+
 ## Criterio de mantenimiento
 
 - `main` es la rama principal y la fuente recomendada para descargar el programa.
