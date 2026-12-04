@@ -1,6 +1,6 @@
 # Diseño de la interfaz gráfica de Daz Manager
 
-**Estado:** migración de los cinco flujos originales a PySide6 en curso.  
+**Estado:** cinco flujos originales implementados en PySide6; pendiente validación final en Windows y biblioteca DAZ real.  
 **Dirección visual:** minimalista, amigable y con la paleta Dracula UI de la versión anterior.
 
 ## 1. Objetivo
@@ -34,7 +34,7 @@ Prioridades:
   - Amarillo: `#f1fa8c`
 - Tipografía de referencia: Consolas, con sustitución del sistema si no está disponible.
 - No usar fondos animados, transparencias ni adornos que no ayuden a completar una tarea.
-- Mantener etiquetas descriptivas y botones con texto. No depender de iconos ambiguos.
+- Mantener etiquetas descriptivas y botones con texto. Los iconos simples complementan las etiquetas, nunca las reemplazan.
 
 ## 3. Secciones principales
 
@@ -51,9 +51,10 @@ Los avisos de inicio sobre productos en prueba y cuarentena antigua se conservan
 ## 4. Distribución visual
 
 - Barra superior: ubicación de la librería y botón para cambiarla.
-- Pestañas originales, con el mismo orden y nombres reconocibles.
+- Cinco pestañas originales con nombres reconocibles. El orden inicial es Instalar ZIP, Detección manual, Productos, Cuarentena y Texturas; se pueden arrastrar para reorganizarlas y la preferencia queda guardada en la configuración local.
 - Instrucciones breves al principio de cada sección; no bloques extensos que consuman demasiado espacio.
-- Lista/árbol central para productos y archivos.
+- Lista/árbol central para productos y archivos. Los productos y sus carpetas aparecen contraídos por defecto y solo se expanden mediante acción manual.
+- La lista Productos muestra primero los assets «En prueba», después los «Conservados» y, al final, registros sin estado conocido. Dentro de cada grupo se ordena por nombre comercial.
 - Panel lateral de detalles y ubicación en Daz Studio, contextual y ocultable.
 - Barra inferior para estado, progreso y cancelación de tareas largas.
 
@@ -83,10 +84,10 @@ No se asumirá que Qt consume menos memoria que Tkinter. Se medirá el consumo r
 ## 7. Migración y seguridad
 
 - No retirar la GUI Tkinter hasta validar el reemplazo Qt.
-- Mantener la misma configuración y los datos de `daz_manager_datos/`.
+- Mantener la misma configuración y los datos locales de `daz_manager_datos/`; esa carpeta no se versiona ni se sustituye al actualizar.
 - No cambiar la lógica de instalación/desinstalación salvo que una corrección sea necesaria y esté probada.
 - Las acciones de riesgo deben conservar confirmaciones claras.
-- La sobrescritura de archivos debe continuar enviando los originales a cuarentena.
+- La sobrescritura de archivos debe crear y verificar el respaldo selectivo vinculado al manifiesto de instalación.
 - Los archivos compartidos por otros productos registrados deben respetarse.
 
 ## 8. Validación
