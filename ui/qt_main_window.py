@@ -1907,6 +1907,12 @@ class DazManagerWindow(QMainWindow):
                     "producto_id": meta["producto_id"],
                     "parte": meta["parte"],
                     "global_id": meta["global_id"],
+                    "product_store_idx": meta.get("product_store_idx"),
+                    "product_file_guid": meta.get("product_file_guid"),
+                    "product_tags": meta.get("product_tags", []),
+                    "install_types": meta.get("install_types", []),
+                    "user_order_date": meta.get("user_order_date"),
+                    "installer_date": meta.get("installer_date"),
                     "estado": "prueba",
                     "tamano": result["tam"],
                 }
