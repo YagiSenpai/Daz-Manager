@@ -23,6 +23,9 @@ dist/
 Thumbs.db
 desktop.ini
 
+# Datos locales de la biblioteca y del programa (se crean al ejecutar)
+/daz_manager_datos/
+
 # Salidas generadas localmente
 daz_manager_datos/error.log
 inventario_productos_*.csv
