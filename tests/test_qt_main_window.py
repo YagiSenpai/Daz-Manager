@@ -345,10 +345,108 @@ class QtMainWindowTests(unittest.TestCase):
                     window.set_busy(False)
                 window.close()
 
+    def test_tabs_are_movable_have_icons_and_keep_handlers_after_reordering(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            window = DazManagerWindow(library=Path(folder), persist_library=False)
+            try:
+                self.assertTrue(window.tabs.isMovable())
+                self.assertTrue(
+                    all(not window.tabs.tabIcon(i).isNull() for i in range(window.tabs.count()))
+                )
+                with patch.object(window, "_save_cfg") as save_cfg:
+                    window.tabs.tabBar().moveTab(2, 0)
+                    save_cfg.assert_called_once_with(
+                        tab_order=[
+                            "Productos", "Instalar ZIP", "Detección manual",
+                            "Cuarentena", "Texturas",
+                        ]
+                    )
+                with patch.object(window, "refresh_products") as refresh:
+                    window._on_tab(window.tabs.indexOf(window.products_tab))
+                    refresh.assert_called_once()
+            finally:
+                window.close()
+
+    def test_product_tree_items_are_collapsed_until_opened_manually(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            window = DazManagerWindow(library=Path(folder), persist_library=False)
+            try:
+                window.fill_tree(
+                    window.prod_tree,
+                    [{
+                        "key": "product-id",
+                        "name": "Commercial Product",
+                        "rows": [("People/Artist/Asset.duf", 12, "present")],
+                        "summary": "en prueba",
+                    }],
+                )
+                root = window.prod_tree.topLevelItem(0)
+                self.assertEqual(root.text(0), "Commercial Product")
+                self.assertFalse(root.isExpanded())
+                self.assertGreater(root.childCount(), 0)
+                self.assertFalse(root.child(0).isExpanded())
+            finally:
+                window.close()
+
+    def test_product_list_uses_commercial_names_and_prioritizes_trial_state(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            window = DazManagerWindow(library=Path(folder), persist_library=False)
+            products = {
+                "legacy-record": {
+                    "nombre": "legacy-record", "nombre_comercial": "Commercial Legacy",
+                    "fecha": "2026-12-01 10:00", "estado": None, "archivos": [],
+                },
+                "accepted-record": {
+                    "nombre": "accepted-record", "nombre_comercial": "Commercial Accepted",
+                    "fecha": "2026-12-02 10:00", "estado": "conservado", "archivos": [],
+                },
+                "trial-record": {
+                    "nombre": "trial-record", "nombre_comercial": "Commercial Trial",
+                    "fecha": "2026-12-03 10:00", "estado": "prueba", "archivos": [],
+                },
+            }
+            try:
+                with (
+                    patch.object(dm, "load_products", return_value=products),
+                    patch.object(
+                        window, "run_bg",
+                        side_effect=lambda work, done, *_args: done(work()),
+                    ),
+                ):
+                    window.refresh_products()
+                roots = [
+                    window.prod_tree.topLevelItem(i)
+                    for i in range(window.prod_tree.topLevelItemCount())
+                ]
+                self.assertEqual(
+                    [root.text(0) for root in roots],
+                    ["Commercial Trial", "Commercial Accepted", "Commercial Legacy"],
+                )
+                self.assertEqual(
+                    roots[0].data(0, Qt.ItemDataRole.UserRole),
+                    "trial-record",
+                )
+            finally:
+                window.close()
+
+    def test_guess_name_uses_commercial_value_from_support_dsx(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            library = Path(folder)
+            support = library / "Runtime" / "Support" / "DAZ_3D_12345_Internal_Name.dsx"
+            support.parent.mkdir(parents=True)
+            support.write_text(
+                '<Metadata><Product VALUE="Commercial Product Name"/></Metadata>',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                guess_name(["Runtime/Support/DAZ_3D_12345_Internal_Name.dsx"], library),
+                "Commercial Product Name",
+            )
+
     def test_helper_functions(self) -> None:
         self.assertEqual(
             guess_name(["Runtime/Support/DAZ_3D_12345_Product.dsx"]),
-            "DAZ_3D_12345_Product",
+            "Product",
         )
         self.assertIsNone(guess_name(["People/Genesis 9/Poses/Pose.duf"]))
 
