@@ -2246,12 +2246,19 @@ class DazManagerWindow(QMainWindow):
         if data.get("estado") == "conservado":
             self.info("Productos", f"«{name}» ya está conservado.")
             return
-        dm.update_product(
-            name,
-            estado="conservado",
-            conservado=datetime.now().strftime("%Y-%m-%d %H:%M"),
-        )
-        self.refresh_products()
+
+        def work():
+            return dm.accept_product(self.lib, name)
+
+        def done(_result):
+            self.refresh_products()
+            self.info(
+                "Producto conservado",
+                f"«{name}» quedó conservado. La BASE se actualizó con sus archivos "
+                "en este momento, no durante la instalación de prueba.",
+            )
+
+        self.run_bg(work, done, "Conservando producto y actualizando BASE...")
 
     def on_prod_remove(self) -> None:
         name = self.root_of(self.prod_tree)
@@ -2262,6 +2269,59 @@ class DazManagerWindow(QMainWindow):
         if name not in products:
             self.refresh_products()
             return
+
+        installation_id = products[name].get("instalacion_id")
+        if installation_id:
+            owned_count = len(products[name].get("archivos", []))
+            message = (
+                f"Se desinstalará «{name}» mediante su registro de instalación.\n\n"
+                f"Se revisarán {owned_count} archivos:\n"
+                "• Los archivos nuevos que sigan intactos se retirarán.\n"
+                "• Los archivos reemplazados recuperarán su respaldo verificado.\n"
+                "• Los archivos modificados externamente se conservarán y se informará del conflicto.\n"
+                "• Los archivos compartidos con otros productos se respetarán."
+            )
+            if not self.confirm("Desinstalar y restaurar", message, "Desinstalar", "warn"):
+                return
+            if not self.daz_ok():
+                return
+
+            def work():
+                return dm.rollback_installation(
+                    self.lib, installation_id, remove_product_record=True
+                )
+
+            def done(result):
+                if result["conflictos"]:
+                    details = "\n".join(result["conflictos"][:8])
+                    if len(result["conflictos"]) > 8:
+                        details += f"\n… y {len(result['conflictos']) - 8} conflictos más."
+                    self.info(
+                        "Reversión incompleta",
+                        "Algunos archivos habían cambiado desde la instalación y se conservaron "
+                        "para evitar borrar modificaciones externas.\n\n"
+                        + details
+                        + "\n\nEl registro del producto se mantiene para que puedas revisar "
+                        "la operación.",
+                        "warn",
+                    )
+                else:
+                    message = (
+                        f"«{name}» se desinstaló. "
+                        f"Restaurados: {len(result['restaurados'])}; "
+                        f"archivos nuevos retirados: {len(result['eliminados'])}."
+                    )
+                    if result["compartidos"]:
+                        message += (
+                            f" Se conservaron {len(result['compartidos'])} archivos "
+                            "compartidos con otros productos."
+                        )
+                    self.info("Desinstalación completada", message)
+                self.refresh_products()
+
+            self.run_bg(work, done, "Restaurando el estado anterior...")
+            return
+
         safe, shared = dm.split_shared(products[name]["archivos"], products, {name})
         existing = [rel for rel in safe if dm.exists_rel(self.lib, rel)]
         if not existing:
