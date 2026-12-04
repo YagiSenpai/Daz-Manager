@@ -283,31 +283,43 @@ En la rama de trabajo `fix/dsx-root-manifest-handling` se incorporó una primera
 La documentación de Package Manifest de DAZ está marcada como WIP. Esta implementación es deliberadamente limitada: no representa compatibilidad completa con DIM y todavía debe verificarse con paquetes DAZ reales de distintas estructuras antes de ampliar su soporte.
 ### 8.2. Respaldo antes de reemplazar
 
-En ui/qt_main_window.py, on_install llama a dm.quarantine para los archivos diferentes, pero no comprueba el resultado de esa operación antes de continuar con la extracción.
+El flujo transaccional ya sustituye la cuarentena como mecanismo de protección de sobrescrituras:
 
-Esto no cumple el criterio acordado: si un archivo original no se pudo proteger, la instalación debe detenerse antes de sobrescribirlo.
+- Solo se respaldan archivos cuyo destino existe y fue clasificado como diferente, y cuya sobrescritura fue autorizada.
+- Los originales se copian a `daz_manager_datos/instalaciones/<id>/backups/<ruta_relativa>`.
+- Cada copia se verifica mediante tamaño y SHA-256, y se comprueba que el original no haya cambiado durante el respaldo.
+- La aplicación prepara y verifica todos los respaldos del paquete antes de escribir el primer archivo en la biblioteca.
+- Si falla cualquier respaldo requerido, la operación se detiene sin sobrescribir archivos del paquete.
 
-Además, la cuarentena actual mueve el archivo original fuera de la biblioteca. El flujo nuevo necesita un respaldo selectivo copiado y verificado, asociado al manifiesto de la instalación.
+La cuarentena permanece para sus funciones existentes de retirada y restauración manual. No se utiliza como sustituto del respaldo vinculado al manifiesto de una instalación.
 
-### 8.3. Instalación parcial y reversión
+### 8.3. Instalación transaccional y reversión
 
-install_entries escribe cada archivo mediante un temporal y os.replace, lo cual ayuda a evitar archivos individuales escritos a medias. Sin embargo, la operación global no constituye todavía una transacción completa:
+La rama de trabajo incorpora `install_package_transaction`, que procesa cada ZIP como una operación independiente:
 
-- Puede haber archivos instalados correctamente y otros fallidos.
-- No existe una reversión global que restaure todos los destinos afectados si falla una parte del proceso.
-- El registro se basa en los archivos que se llegaron a escribir, pero no contiene todavía el estado previo completo que permitiría restaurar una instalación reemplazante.
+- Crea un identificador y un manifiesto JSON por instalación.
+- Registra la huella SHA-256 del ZIP, las entradas, sus estados, el hash de origen, el hash instalado y los respaldos.
+- Escribe cada archivo en un temporal junto al destino, calcula tamaño y hash, registra el estado `committing` y realiza una sustitución atómica.
+- Verifica el archivo después de publicarlo y persiste el resultado en el manifiesto.
+- Ante un error, revierte los cambios que ya se aplicaron: elimina archivos nuevos que sigan coincidiendo con el hash instalado y restaura los originales reemplazados desde respaldos verificados.
+- No elimina ni sustituye silenciosamente archivos modificados externamente después de la instalación. Los conflictos quedan en el manifiesto y el registro del producto se conserva para revisión.
+- Los archivos que también pertenecen a otros productos registrados se respetan. Las carpetas creadas por la operación solo se retiran si quedan vacías.
 
-Se necesita una fase previa de validación/respaldo y un procedimiento explícito de rollback.
+El rollback es deliberadamente conservador: cuando el hash actual no coincide con la versión que Daz Manager instaló, se preserva el archivo y se informa del conflicto. El diario queda guardado en la carpeta de datos para poder revisar la operación.
 
-### 8.4. Actualización prematura de BASE
+### 8.4. Actualización de BASE y estado «En prueba»
 
-El flujo actual registra el producto con estado prueba, pero también modifica BASE al terminar la copia. Esto debe cambiar: BASE no debe absorber los cambios de una instalación hasta que el usuario confirme que conserva el producto.
+El flujo de instalación ya no modifica BASE. Los productos nuevos se registran en estado `prueba` con su identificador de instalación, y el usuario decide cuándo conservarlos.
+
+Al utilizar «Conservar», `accept_product` actualiza BASE con los archivos propios que siguen presentes y cambia el estado del producto y de su manifiesto a `conservado`.
+
+Al descartar un producto en prueba, se ejecuta el rollback sin incorporar los archivos de prueba a BASE. Al retirar un producto ya conservado, BASE se ajusta al estado restaurado: conserva las rutas originales recuperadas y deja de registrar los archivos nuevos retirados.
 
 ### 8.5. Protección de rutas
 
-target() utiliza resolve() y comprueba que la ruta final quede dentro de la biblioteca. Esa protección no debe eliminarse sin reemplazarla por una validación igual o más segura.
+`target()` conserva la comprobación de que el destino quede dentro de la biblioteca. El nuevo flujo añade `_validated_install_target()`, que normaliza la ruta y rechaza enlaces simbólicos y junctions en los componentes del destino antes de respaldar, escribir o restaurar.
 
-Hay que revisar el comportamiento con directorios de unión, enlaces simbólicos y otros puntos de reanálisis de Windows, especialmente dentro de subcarpetas de la biblioteca. Se comprobó que no había enlaces en la raíz de la biblioteca del usuario; queda pendiente verificar subdirectorios como People. La política debe impedir que una ruta del ZIP escriba fuera del destino autorizado.
+La protección reduce el riesgo de escapar de la biblioteca mediante puntos de reanálisis, pero todavía debe probarse expresamente con junctions y enlaces reales en Windows y con subdirectorios de bibliotecas DAZ. No se debe relajar esta validación.
 
 ### 8.6. Carga de la biblioteca y estabilidad de la GUI
 
@@ -316,7 +328,9 @@ La incidencia por la que la interfaz permanecía cargando la biblioteca indefini
 Se mantiene el caso 18 de las pruebas de aceptación como protección contra regresiones: una biblioteca grande debe terminar el análisis o comunicar un estado útil, sin bloquear indefinidamente la interfaz. No se debe volver a investigar el problema antiguo sin evidencia de que haya reaparecido.
 ### 8.7. Reducción de texturas
 
-La función actual de reducción de texturas modifica archivos en su sitio y avisa que no crea un respaldo propio. Es una operación independiente del nuevo flujo transaccional de instalación. No debe considerarse plenamente reversible salvo que se conserve una copia original verificada o que se pueda restaurar de forma fiable desde el ZIP de origen y se compruebe que ese ZIP sigue disponible.
+La reducción y restauración de texturas siguen siendo operaciones distintas de una instalación nueva. Ahora, cuando Daz Manager modifica internamente una textura de un producto con manifiesto, actualiza el hash instalado en ese diario y en el registro del producto. Así, la desinstalación puede distinguir una transformación realizada por el propio programa de una modificación externa.
+
+El refresco de BASE por reducción/restauración se limita a productos ya aceptados. Los productos en prueba no adelantan cambios a BASE. La reducción continúa sin crear una copia original adicional propia; el ZIP de origen sigue siendo la fuente para restaurar la textura a su versión original.
 
 ## 9. Pruebas de aceptación antes de una Release
 
@@ -347,19 +361,24 @@ La siguiente fase debe cubrir al menos estos casos:
 23. Manifest.dsx con referencias relativas a Content, con o sin carpeta envoltorio: cada referencia válida debe resolverse a la ruta final correcta.
 24. Supplement.dsx con InstallTypes=Software, Plugin o un tipo desconocido: debe bloquearse antes de instalar contenido en la biblioteca.
 25. Los ZIP de muestra versionados deben poder analizarse sin extraer archivos ni modificar una biblioteca.
+26. Fallo en la creación/verificación de un respaldo: ningún archivo del paquete debe haberse escrito en la biblioteca.
+27. Fallo al publicar un archivo después de instalar otros del mismo ZIP: debe revertirse la operación completa.
+28. Archivo modificado externamente después de instalar: el rollback debe conservarlo, informar del conflicto y mantener el registro.
+29. Archivos compartidos: desinstalar un producto no debe retirar archivos necesarios para otro producto registrado.
+30. Producto en prueba: instalar y reducir/restaurar texturas no debe cambiar BASE; solo «Conservar» actualiza BASE.
+31. Producto ya conservado: al desinstalar, deben restaurarse originales y ajustarse BASE al estado recuperado.
+32. Transformación de textura realizada por Daz Manager: debe actualizar el hash del diario para que siga siendo reversible.
 
 ## 10. Orden recomendado para la siguiente fase
 
-Para evitar mezclar cambios y facilitar la verificación, se recomienda avanzar en este orden:
+El análisis DSX, el respaldo selectivo, el diario por instalación, la reversión y la conexión básica con la GUI están implementados en la rama de trabajo y pasan las pruebas automatizadas actuales. Antes de considerar Release, el trabajo pendiente es:
 
-1. **Completar y validar el análisis de ZIP y DSX.** Confirmar el comportamiento de Manifest.dsx y Supplement.dsx con paquetes DAZ reales y mantener pruebas para DSX de Runtime/Support.
-2. **Diseñar el modelo de instalación y su manifiesto propio.** Definir claramente estados, propietarios, hashes, respaldos y restauración, sin intentar replicar el formato interno de DIM.
-3. **Implementar el respaldo selectivo obligatorio.** Cualquier fallo de respaldo debe impedir el reemplazo.
-4. **Implementar instalación transaccional y rollback.** Verificar tanto el éxito como los errores parciales.
-5. **Ajustar conservación, descarte, reparación y desinstalación.** Considerar archivos compartidos y modificaciones posteriores.
-6. **Verificar la actualización de BASE y el estado En prueba.** BASE solo debe cambiar cuando el usuario confirme que conserva el producto.
-7. **Probar la interfaz completa con Dracula UI.** Conservar los flujos existentes mientras se mejora la seguridad del instalador.
-8. **Ejecutar pruebas de aceptación y revisar el proyecto antes de publicar una Release.**
+1. **Validar paquetes DAZ reales de distintas generaciones y tipos.** Comprobar la estructura real de Manifest.dsx/Supplement.dsx y confirmar qué casos deben aceptarse o bloquearse.
+2. **Probar el flujo completo en una biblioteca DAZ real.** Instalar archivos nuevos y reemplazar archivos diferentes; conservar un producto, descartarlo y desinstalar uno ya aceptado.
+3. **Validar restauración y conflictos reales.** Modificar un archivo fuera de Daz Manager, usar archivos compartidos y confirmar que se preserven las modificaciones y dependencias.
+4. **Probar junctions y otros puntos de reanálisis de Windows.** Confirmar la protección de rutas con ejemplos reales de la biblioteca.
+5. **Revisar recuperación y mantenimiento de los diarios.** Definir más adelante cómo se consultarán y limpiarán respaldos antiguos, sin borrar respaldos necesarios para productos registrados.
+6. **Ejecutar todas las pruebas de aceptación y revisar el proyecto antes de publicar una Release.**
 
 No se deben realizar refactorizaciones extensas ni cambios cosméticos sin necesidad. Cada modificación debe estar justificada por uno de los requisitos anteriores, tener pruebas y conservar las funciones que ya se acordó mantener.
 
