@@ -46,7 +46,7 @@ Distribución inicial:
 
 - Barra superior: ubicación de la biblioteca, botón «Cambiar» y búsqueda.
 - Panel izquierdo: árbol de carpetas.
-- Panel central: contenido de la carpeta en lista o cuadrícula de miniaturas.
+- Panel central: lista compacta de assets. Cada fila muestra una miniatura pequeña como pista visual junto al nombre; el nombre y la información textual siguen siendo lo principal. No se utilizará una galería de imágenes grandes como vista predeterminada.
 - Panel de detalles: oculto hasta seleccionar un elemento; se podrá mostrar u ocultar.
 - Barra inferior: estado de la tarea actual, progreso y cancelación cuando corresponda.
 
@@ -80,12 +80,14 @@ La interfaz debe poder manejar la biblioteca de referencia, que contiene aproxim
 
 1. **Model/View de Qt:** utilizar modelos y vistas como QTreeView, QListView y, cuando sea apropiado, QTableView. No crear miles de widgets individuales.
 2. **Carga diferida:** explorar carpetas bajo demanda. No recorrer recursivamente toda la biblioteca al abrir la ventana si la tarea actual no lo requiere.
-3. **Miniaturas bajo demanda:** cargar únicamente las visibles o próximas a mostrarse. Leer versiones escaladas en lugar de decodificar imágenes originales de gran tamaño cuando no sea necesario.
-4. **Caché limitada:** utilizar una caché de miniaturas con límite de memoria y política de expulsión; no acumular todas las imágenes vistas durante la sesión.
-5. **Trabajo en segundo plano:** exploraciones, lectura de metadatos y operaciones de archivos se ejecutarán fuera del hilo de la interfaz. Usar un grupo de hilos con concurrencia limitada y permitir cancelar tareas largas.
-6. **Actualizaciones seguras:** los resultados se enviarán al hilo principal para actualizar los modelos y controles gráficos.
-7. **Búsqueda eficiente:** filtrar los datos disponibles sin reconstruir toda la interfaz en cada pulsación.
-8. **Sin trabajo duplicado:** reutilizar resultados de exploraciones mientras sigan vigentes y refrescar solo cuando sea necesario.
+3. **Miniaturas discretas:** cada asset puede mostrar una imagen pequeña (tamaño inicial a evaluar: unos 40–48 px) junto a su nombre, suficiente para reconocer ropa, pelo, poses o figuras. No deben ocupar tarjetas grandes ni reducir innecesariamente la cantidad de resultados visibles. El nombre siempre permanece legible.
+4. **Miniaturas bajo demanda:** cargar solo las imágenes visibles o próximas a mostrarse. Leer versiones escaladas y no decodificar originales grandes cuando no sea necesario. No recorrer los archivos buscando miniaturas de toda la librería al abrir la aplicación.
+5. **Caché limitada:** utilizar una caché de miniaturas con límite de memoria y política de expulsión; no acumular todas las imágenes vistas durante la sesión.
+6. **Fallback sencillo:** cuando un archivo no tenga miniatura, mostrar un icono neutro según el tipo de archivo. La ausencia de imagen no debe impedir ver o utilizar el asset.
+7. **Trabajo en segundo plano:** exploraciones, lectura de metadatos y operaciones de archivos se ejecutarán fuera del hilo de la interfaz. Usar un grupo de hilos con concurrencia limitada y permitir cancelar tareas largas.
+8. **Actualizaciones seguras:** los resultados se enviarán al hilo principal para actualizar los modelos y controles gráficos.
+9. **Búsqueda eficiente:** filtrar los datos disponibles sin reconstruir toda la interfaz en cada pulsación.
+10. **Sin trabajo duplicado:** reutilizar resultados de exploraciones mientras sigan vigentes y refrescar solo cuando sea necesario.
 
 No se asumirá que PySide6 consume menos memoria que Tkinter. La migración tiene un coste inicial de runtime; se medirá el consumo real del prototipo y se optimizará antes de sustituir la GUI anterior.
 
@@ -118,3 +120,37 @@ No se conectarán todavía operaciones nuevas de organización, transferencia ni
 2. Construir el prototipo de GUI PySide6 con estos principios.
 3. Migrar las funciones existentes que se decida conservar.
 4. Después continuar con el lector de dependencias .duf/.dsf y las siguientes fases del motor.
+
+
+## 9. Revisión de la GUI anterior
+
+Se revisaron las cinco capturas de `App Screenshot/` (Instalar ZIP, Detección manual, Productos, Cuarentena y Texturas).
+
+Elementos que conviene conservar:
+- Barra superior con la ubicación de la librería y opción para cambiarla.
+- Secciones separadas por tarea, evitando mezclar instalación, productos y recuperación.
+- Área central amplia para listas y resultados.
+- Panel lateral para detalles y ubicación, pero plegable o contextual.
+- Barra inferior con estado, progreso y cancelación cuando exista una tarea activa.
+- Apariencia oscura sobria como referencia inicial, sin asumir que el tema Dracula actual deba copiarse exactamente.
+
+Oportunidades de simplificación:
+- Reducir el espacio que ocupan las instrucciones permanentes; usar una frase breve de orientación y ayuda contextual cuando se necesite.
+- Evitar que el panel de detalles reserve espacio si no hay una selección.
+- Agrupar las acciones principales y mostrar las acciones contextuales solo cuando correspondan.
+- Mantener nombres de tareas claros, evitando términos internos como «BASE» en los controles principales.
+
+## 10. Política visual de miniaturas
+
+Las miniaturas son **ayudas de identificación**, no contenido protagonista.
+
+- La vista inicial será una lista detallada compacta, con miniatura pequeña y nombre en cada fila.
+- El tamaño inicial a probar será aproximadamente 40–48 px, sujeto a pruebas de legibilidad y densidad.
+- Mostrar la imagen junto al nombre para que nombres parecidos o poco descriptivos puedan distinguirse visualmente.
+- No convertir la vista predeterminada en una cuadrícula de tarjetas grandes.
+- Mantener visibles muchos resultados a la vez, sin hacer que el usuario tenga que desplazarse continuamente.
+- Utilizar las miniaturas existentes de los assets cuando estén disponibles. La convención `.duf.png` es candidata natural para la vista principal; las imágenes `.tip.png` se podrán reservar para ayuda contextual u otros usos que se confirmen más adelante.
+- Si no existe miniatura, mostrar un icono neutro por tipo de archivo.
+- La miniatura nunca reemplaza el nombre, la ruta ni la información textual.
+- Cargar miniaturas en segundo plano y solo cuando la fila vaya a mostrarse. Mantener una caché limitada.
+
