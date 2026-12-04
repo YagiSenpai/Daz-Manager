@@ -1,6 +1,6 @@
 # Diseño de la interfaz gráfica de Daz Manager
 
-**Estado:** dirección aprobada; prototipo pendiente.  
+**Estado:** primera pantalla PySide6 implementada en `ui/qt_explorer.py`; revisión visual y pruebas de uso pendientes.  
 **Fecha:** 2026-12-03
 
 ## 1. Objetivo del diseño
@@ -95,12 +95,14 @@ No se asumirá que PySide6 consume menos memoria que Tkinter. La migración tien
 
 La primera entrega debe ser un prototipo funcional de la estructura visual:
 
-- Ventana principal y navegación.
-- Pantalla Explorar con árbol de carpetas y área de contenido.
-- Panel de detalles plegable.
-- Estados de carga, vacío, error y progreso.
-- Ajuste de tamaño de paneles.
-- Pruebas de apertura, navegación básica y respuesta de la ventana.
+- Ventana principal PySide6 y pantalla Explorar implementadas en `ui/qt_explorer.py`.
+- Árbol lateral de carpetas y lista de contenido mediante `QFileSystemModel`.
+- Búsqueda limitada a la carpeta abierta.
+- Panel de detalles oculto hasta seleccionar un elemento.
+- Miniaturas `.duf.png` de 44 px cargadas en segundo plano, con dos trabajadores y caché acotada.
+- Lanzador independiente `daz_manager_qt.py` y acceso rápido `iniciar_ventana_qt.bat`.
+- Pruebas iniciales añadidas; ejecución en CI pendiente para el nuevo prototipo.
+- Revisión visual y pruebas de uso con la librería real todavía pendientes.
 
 No se conectarán todavía operaciones nuevas de organización, transferencia ni resolución de dependencias. Las operaciones existentes se migrarán gradualmente, sin retirar la GUI Tkinter hasta que la alternativa esté probada.
 

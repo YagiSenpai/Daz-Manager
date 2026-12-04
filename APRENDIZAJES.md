@@ -205,7 +205,7 @@ En los 4 productos analizados, todo lo que un archivo de usuario referencia est�
 ## 7. Plan por fases
 
 1. **Base del repositorio:** implementada en el PR de base `refactor/fase-1-estructura`: separación `core/` y `ui/`, adaptadores de compatibilidad, README, `.gitignore`, pruebas y CI. Pendiente de integrar en `main`.
-2. **Nueva GUI PySide6:** prioridad actual. Diseñar y construir primero una interfaz minimalista y fácil de usar. Los principios están en `docs/GUI_DISENO.md`. Migrar funciones de la GUI anterior gradualmente; no retirar Tkinter hasta validar la nueva.
+2. **Nueva GUI PySide6:** prioridad actual. Primera pantalla Explorar implementada en `ui/qt_explorer.py`, con árbol de carpetas, lista compacta, miniaturas pequeñas bajo demanda, filtro por carpeta y detalles contextuales. Lanzador `daz_manager_qt.py`. Probar y corregir antes de migrar otras funciones. Mantener Tkinter hasta validar la nueva GUI. Principios en `docs/GUI_DISENO.md`.
 3. **Modelo de librería y resolución de dependencias:** leer `.duf`/`.dsf` (gzip o JSON), extraer referencias y clasificarlas (propias, de otro producto, ausentes).
 4. **Motor de operaciones:** plan → vista previa → ejecución → diario persistente. De aquí salen deshacer, historial y Papelera.
 5. **Desinstalación inteligente** sobre el motor, con escaneo opcional de toda la librería.
