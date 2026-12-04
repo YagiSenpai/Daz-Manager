@@ -234,6 +234,36 @@ class InstallationTransactionTests(unittest.TestCase):
         self.assertEqual(rollback["restaurados"], ["People/Test/Existing.duf"])
         self.assertFalse(dm.load_products())
 
+    def test_internal_texture_transform_updates_hash_without_changing_trial_baseline(self) -> None:
+        archive = self.make_zip({
+            "Content/Runtime/Textures/Test/Texture.jpg": b"original texture bytes",
+        })
+        (self.library / "Runtime").mkdir()
+        dm.save_baseline(dm.scan(self.library))
+        baseline_before = dm.load_baseline()
+        result = self.install(
+            archive,
+            [("Runtime/Textures/Test/Texture.jpg", "Content/Runtime/Textures/Test/Texture.jpg", "new")],
+        )
+        destination = self.library / "Runtime" / "Textures" / "Test" / "Texture.jpg"
+        destination.write_bytes(b"texture reduced by Daz Manager")
+
+        dm.refresh_baseline(self.library, ["Runtime/Textures/Test/Texture.jpg"])
+        dm.sync_installation_hashes(self.library, ["Runtime/Textures/Test/Texture.jpg"])
+
+        self.assertEqual(dm.load_baseline(), baseline_before)
+        file_record = self.manifest(result["instalacion_id"])["files"][0]
+        self.assertEqual(
+            file_record["installed_sha256"],
+            hashlib.sha256(destination.read_bytes()).hexdigest(),
+        )
+
+        rollback = dm.rollback_installation(
+            self.library, result["instalacion_id"], remove_product_record=True
+        )
+        self.assertFalse(destination.exists())
+        self.assertFalse(rollback["conflictos"])
+
     def test_shared_file_is_preserved_when_uninstalling_one_product(self) -> None:
         archive = self.make_zip({
             "Content/People/Test/Shared.duf": b"shared asset",
