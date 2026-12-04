@@ -691,6 +691,7 @@ class DazManagerWindow(QMainWindow):
             self.tabs.setTabIcon(index, style.standardIcon(standard_icon))
         self._restore_tab_order()
         self.tabs.tabBar().tabMoved.connect(self._save_tab_order)
+        self._apply_button_icons()
         root.addWidget(self.tabs, 1)
 
         self.setCentralWidget(central)
@@ -707,6 +708,24 @@ class DazManagerWindow(QMainWindow):
         self.cancel_button.clicked.connect(self._cancel_tex)
         self.statusBar().addPermanentWidget(self.cancel_button)
         self.refresh_buttons()
+
+    def _apply_button_icons(self) -> None:
+        """Asigna iconos estándar discretos a las acciones principales."""
+        style = QApplication.style()
+        icons = {
+            "Instalar en la librería": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "Elegir ZIP…": QStyle.StandardPixmap.SP_DialogOpenButton,
+            "Detectar instalación nueva": QStyle.StandardPixmap.SP_BrowserReload,
+            "Conservar": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "Desinstalar…": QStyle.StandardPixmap.SP_TrashIcon,
+            "Restaurar a la librería": QStyle.StandardPixmap.SP_DialogOpenButton,
+            "Escanear": QStyle.StandardPixmap.SP_BrowserReload,
+            "Cancelar": QStyle.StandardPixmap.SP_BrowserStop,
+        }
+        for button in self.findChildren(InteractiveButton):
+            icon = icons.get(button.text())
+            if icon is not None:
+                button.setIcon(style.standardIcon(icon))
 
     def _restore_tab_order(self) -> None:
         """Restaura el orden personalizado de pestañas guardado en config.json."""
@@ -1550,15 +1569,12 @@ class DazManagerWindow(QMainWindow):
         quarantine_days = self._cfg_int("dias_cuarentena", 30)
 
         def work():
-            trial = sorted(
-                (
-                    (name, dm.days_since(data.get("fecha")))
-                    for name, data in dm.load_products().items()
-                    if data.get("estado") == "prueba"
-                    and dm.days_since(data.get("fecha")) >= trial_days
-                ),
-                key=lambda item: -item[1],
-            )
+            trial = []
+            for name, data in dm.load_products().items():
+                days = dm.days_since(data.get("fecha"))
+                if data.get("estado") == "prueba" and days >= trial_days:
+                    trial.append((name, self._product_label(name, data), days))
+            trial.sort(key=lambda item: (-item[2], item[1].casefold()))
             # En el arranque solo se consulta la antigüedad de las carpetas.
             # Calcular su tamaño exige recorrer recursivamente cada archivo y puede
             # bloquear durante mucho tiempo en cuarentenas grandes.
@@ -1574,7 +1590,7 @@ class DazManagerWindow(QMainWindow):
         def done(result):
             trial, old = result
             if trial:
-                lines = [f"  {name}  ({days} días)" for name, days in trial[:12]]
+                lines = [f"  {label}  ({days} días)" for _key, label, days in trial[:12]]
                 if len(trial) > 12:
                     lines.append(f"  … y {len(trial) - 12} más")
                 action = self.choose(
@@ -1603,10 +1619,19 @@ class DazManagerWindow(QMainWindow):
         self.run_bg(work, done, "Revisando productos y cuarentena...")
 
     def _bind_keys(self) -> None:
-        for index in range(5):
-            shortcut = self.addAction(f"Tab {index + 1}")
-            shortcut.setShortcut(f"Ctrl+{index + 1}")
-            shortcut.triggered.connect(lambda checked=False, i=index: self.tabs.setCurrentIndex(i))
+        shortcut_tabs = (
+            self.zip_tab,
+            self.manual_tab,
+            self.products_tab,
+            self.quarantine_tab,
+            self.textures_tab,
+        )
+        for index, widget in enumerate(shortcut_tabs, 1):
+            shortcut = self.addAction(f"Tab {index}")
+            shortcut.setShortcut(f"Ctrl+{index}")
+            shortcut.triggered.connect(
+                lambda checked=False, target=widget: self.tabs.setCurrentWidget(target)
+            )
         open_action = self.addAction("Elegir ZIP")
         open_action.setShortcut("Ctrl+O")
         open_action.triggered.connect(self.on_pick_zip)
