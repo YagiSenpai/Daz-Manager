@@ -213,7 +213,7 @@ La identidad no debe depender únicamente del nombre comercial. Se deben conside
 - GlobalID del Manifest.dsx.
 - ProductStoreIDX del Supplement.dsx, cuando exista.
 - SKU y número de parte derivados del nombre del paquete IM, cuando proceda.
-- ProductFileGuid como dato auxiliar de identificación de paquete o revisión, teniendo en cuenta las particularidades de los suplementos embebidos.
+- ProductFileGuid como dato auxiliar de identificación de paquete o revisión, teniendo en cuenta que DAZ indica que este campo se ignora en Supplement.dsx embebidos. Daz Manager lo conserva como metadato, pero no lo trata por sí solo como identidad definitiva.
 - SHA-256 del ZIP para identificar exactamente el archivo de paquete recibido.
 
 Un campo ausente no debe invalidar automáticamente un paquete. Se debe usar la información disponible y dejar explícito cuándo la identidad es incompleta o ambigua.
@@ -273,6 +273,7 @@ En la rama de trabajo `fix/dsx-root-manifest-handling` se incorporó una primera
 - Los archivos de control se reconocen únicamente cuando Manifest.dsx o Supplement.dsx están en la raíz del ZIP.
 - Los DSX anidados, incluidos Runtime/Support/Manifest.dsx y Runtime/Support/Supplement.dsx, se conservan como contenido instalable.
 - Si existe Manifest.dsx en la raíz, se lee como XML y las entradas File se resuelven explícitamente. El soporte inicial admite ACTION=Install y TARGET=Content.
+- Supplement.dsx con InstallTypes ausente o Content puede continuar. Los tipos Software, Plugin y cualquier valor desconocido bloquean el paquete, porque requieren una ruta de instalación que todavía no está soportada.
 - Se comprueba que las rutas sean relativas, no contengan traversal, correspondan a archivos existentes en el ZIP y no creen destinos duplicados.
 - Acciones, destinos, elementos o atributos de plataforma/arquitectura no soportados bloquean el análisis del paquete. No se ejecutan comandos ni se emulan acciones de DIM.
 - Supplement.dsx se lee solo desde la raíz y se extraen ProductName, ProductStoreIDX, ProductFileGuid, InstallTypes y ProductTags. Manifest.dsx aporta GlobalID.
@@ -343,6 +344,7 @@ La siguiente fase debe cubrir al menos estos casos:
 21. Manifest.dsx con suplemento raíz: deben extraerse GlobalID, ProductName, ProductStoreIDX, ProductFileGuid, ProductTags e InstallTypes cuando existan.
 22. Manifiestos raíz duplicados, XML malformado, DTD/ENTITY, rutas ausentes o destinos duplicados: debe bloquearse el análisis sin modificar la biblioteca.
 23. Manifest.dsx con referencias relativas a Content, con o sin carpeta envoltorio: cada referencia válida debe resolverse a la ruta final correcta.
+24. Supplement.dsx con InstallTypes=Software, Plugin o un tipo desconocido: debe bloquearse antes de instalar contenido en la biblioteca.
 
 ## 10. Orden recomendado para la siguiente fase
 
