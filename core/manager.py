@@ -1302,8 +1302,10 @@ def _save_installation_manifest(path, data):
 
 def _validated_install_target(lib, rel):
     parts = _zip_safe_parts(rel)
-    if not parts:
-        raise InstallationTransactionError(f"Ruta de destino no válida: {rel!r}.")
+    if not parts or len(parts) < 2:
+        raise InstallationTransactionError(
+            f"La ruta de destino debe contener al menos una carpeta y un archivo: {rel!r}."
+        )
     normalized = "/".join(parts)
     dst = target(lib, normalized)
     if dst is None:
@@ -1645,6 +1647,10 @@ def install_package_transaction(
                         f"El plan referencia dos veces la entrada ZIP {entry!r}."
                     )
                 seen_entry.add(entry)
+                if planned not in ("new", "diff", "same"):
+                    raise InstallationTransactionError(
+                        f"Estado de vista previa no válido para {normalized!r}: {planned!r}."
+                    )
                 matches = by_name.get(entry, [])
                 if len(matches) != 1 or matches[0].is_dir():
                     raise InstallationTransactionError(
@@ -1680,11 +1686,11 @@ def install_package_transaction(
                 if planned == "same" and exists:
                     record["status"] = "identical"
                     record["current_size"], record["current_sha256"] = current
-                elif planned == "diff" and not overwrite and exists:
-                    record["status"] = "omitted"
-                    record["current_size"], record["current_sha256"] = current
                 elif exists and current == (source_size, source_hash):
                     record["status"] = "identical"
+                    record["current_size"], record["current_sha256"] = current
+                elif planned == "diff" and not overwrite and exists:
+                    record["status"] = "omitted"
                     record["current_size"], record["current_sha256"] = current
                 elif exists and planned == "new":
                     raise InstallationTransactionError(
