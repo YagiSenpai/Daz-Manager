@@ -10,11 +10,11 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import QThread
+from PySide6.QtCore import QEvent, QThread, Qt
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from core import manager as dm
 from ui.qt_main_window import DazManagerWindow, InteractiveButton, _cached_crc32_file, crc32_file, guess_name
@@ -91,29 +91,20 @@ class QtMainWindowTests(unittest.TestCase):
                 self.assertTrue(buttons)
                 self.assertEqual(
                     len(buttons),
-                    len(window.findChildren(__import__(
-                        "PySide6.QtWidgets", fromlist=["QPushButton"]
-                    ).QPushButton)),
+                    len(window.findChildren(QPushButton)),
                     "Todos los botones de la ventana deben usar el cursor contextual",
                 )
 
                 button = window.install_button
                 button.setEnabled(True)
-                self.app.sendEvent(button, __import__(
-                    "PySide6.QtCore", fromlist=["QEvent"]
-                ).QEvent(__import__(
-                    "PySide6.QtCore", fromlist=["QEvent"]
-                ).QEvent.Type.Enter))
+                self.app.sendEvent(button, QEvent(QEvent.Type.Enter))
                 self.assertEqual(button.cursor().shape(), Qt.CursorShape.PointingHandCursor)
 
                 button.setEnabled(False)
+                self.app.sendEvent(button, QEvent(QEvent.Type.Enter))
                 self.assertEqual(button.cursor().shape(), Qt.CursorShape.ArrowCursor)
 
-                self.app.sendEvent(button, __import__(
-                    "PySide6.QtCore", fromlist=["QEvent"]
-                ).QEvent(__import__(
-                    "PySide6.QtCore", fromlist=["QEvent"]
-                ).QEvent.Type.Leave))
+                self.app.sendEvent(button, QEvent(QEvent.Type.Leave))
                 self.assertEqual(button.cursor().shape(), Qt.CursorShape.ArrowCursor)
             finally:
                 window.close()
