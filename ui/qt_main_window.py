@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, QTimer, Signal, QSize, QUrl
+from PySide6.QtCore import QEvent, QObject, QRunnable, QThreadPool, Qt, QTimer, Signal, QSize, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QBrush, QImageReader, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -293,6 +293,32 @@ class DropZone(QFrame):
             super().mouseReleaseEvent(event)
 
 
+class InteractiveButton(QPushButton):
+    """Botón con cursor contextual: mano al poder pulsarse, flecha si está desactivado."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def event(self, event) -> bool:
+        event_type = event.type()
+        if event_type == QEvent.Type.Enter:
+            self.setCursor(
+                Qt.CursorShape.PointingHandCursor
+                if self.isEnabled()
+                else Qt.CursorShape.ArrowCursor
+            )
+        elif event_type == QEvent.Type.Leave:
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+        elif event_type == QEvent.Type.EnabledChange and self.underMouse():
+            self.setCursor(
+                Qt.CursorShape.PointingHandCursor
+                if self.isEnabled()
+                else Qt.CursorShape.ArrowCursor
+            )
+        return super().event(event)
+
+
 class LocationsDialog(QDialog):
     """Resumen de instalación y rutas equivalentes en Content Library."""
 
@@ -360,10 +386,10 @@ class LocationsDialog(QDialog):
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
-        open_button = QPushButton("Abrir en el Explorador")
+        open_button = InteractiveButton("Abrir en el Explorador")
         open_button.clicked.connect(self._open_first)
         open_button.setEnabled(self.first_path is not None)
-        close_button = QPushButton("Cerrar")
+        close_button = InteractiveButton("Cerrar")
         close_button.setObjectName("AccentButton")
         close_button.clicked.connect(self.accept)
         buttons.addWidget(open_button)
@@ -411,10 +437,10 @@ class SearchResultsDialog(QDialog):
         layout.addWidget(self.tree, 1)
 
         footer = QHBoxLayout()
-        move_button = QPushButton("Mover todo a cuarentena…")
+        move_button = InteractiveButton("Mover todo a cuarentena…")
         move_button.setObjectName("DangerButton")
         move_button.clicked.connect(self._move_all)
-        close_button = QPushButton("Cerrar")
+        close_button = InteractiveButton("Cerrar")
         close_button.clicked.connect(self.accept)
         footer.addWidget(move_button)
         footer.addStretch(1)
@@ -618,7 +644,7 @@ class DazManagerWindow(QMainWindow):
         self.lib_label.setObjectName("PathLabel")
         self.lib_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         header.addWidget(self.lib_label, 1)
-        self.change_library_button = QPushButton("Cambiar…")
+        self.change_library_button = InteractiveButton("Cambiar…")
         self.change_library_button.clicked.connect(self.on_change_lib)
         header.addWidget(self.change_library_button)
         root.addLayout(header)
@@ -642,7 +668,7 @@ class DazManagerWindow(QMainWindow):
         self.progress.setRange(0, 1)
         self.progress.setValue(0)
         self.statusBar().addPermanentWidget(self.progress)
-        self.cancel_button = QPushButton("Cancelar")
+        self.cancel_button = InteractiveButton("Cancelar")
         self.cancel_button.setVisible(False)
         self.cancel_button.clicked.connect(self._cancel_tex)
         self.statusBar().addPermanentWidget(self.cancel_button)
@@ -664,7 +690,7 @@ class DazManagerWindow(QMainWindow):
         pred: Optional[Callable[[], bool]] = None,
         style: Optional[str] = None,
     ) -> QPushButton:
-        button = QPushButton(text, parent)
+        button = InteractiveButton(text, parent)
         if style:
             button.setObjectName(style)
         # QPushButton.clicked emite un booleano (checked). Adaptamos la señal
@@ -712,7 +738,7 @@ class DazManagerWindow(QMainWindow):
         heading.setObjectName("TitleLabel")
         heading_row.addWidget(heading)
         heading_row.addStretch(1)
-        hide_button = QPushButton("Ocultar")
+        hide_button = InteractiveButton("Ocultar")
         hide_button.setMaximumWidth(78)
         heading_row.addWidget(hide_button)
         detail_layout.addLayout(heading_row)
@@ -730,7 +756,7 @@ class DazManagerWindow(QMainWindow):
             f"QTextBrowser {{ background:{DARK}; border:0; color:{FG}; padding:8px; }}"
         )
         detail_layout.addWidget(detail_text, 1)
-        open_button = QPushButton("Abrir en el Explorador")
+        open_button = InteractiveButton("Abrir en el Explorador")
         open_button.setEnabled(False)
         detail_layout.addWidget(open_button)
         splitter.addWidget(detail)

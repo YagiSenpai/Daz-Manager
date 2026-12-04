@@ -10,14 +10,14 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import QThread
+from PySide6.QtCore import QEvent, QThread, Qt
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from core import manager as dm
-from ui.qt_main_window import DazManagerWindow, _cached_crc32_file, crc32_file, guess_name
+from ui.qt_main_window import DazManagerWindow, InteractiveButton, _cached_crc32_file, crc32_file, guess_name
 
 
 class QtMainWindowTests(unittest.TestCase):
@@ -82,6 +82,32 @@ class QtMainWindowTests(unittest.TestCase):
             self.app.processEvents()
             time.sleep(0.01)
         self.app.processEvents()
+
+    def test_buttons_use_contextual_hand_cursor(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            window = DazManagerWindow(library=Path(folder), persist_library=False)
+            try:
+                buttons = window.findChildren(InteractiveButton)
+                self.assertTrue(buttons)
+                self.assertEqual(
+                    len(buttons),
+                    len(window.findChildren(QPushButton)),
+                    "Todos los botones de la ventana deben usar el cursor contextual",
+                )
+
+                button = window.install_button
+                button.setEnabled(True)
+                self.app.sendEvent(button, QEvent(QEvent.Type.Enter))
+                self.assertEqual(button.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+
+                button.setEnabled(False)
+                self.app.sendEvent(button, QEvent(QEvent.Type.Enter))
+                self.assertEqual(button.cursor().shape(), Qt.CursorShape.ArrowCursor)
+
+                self.app.sendEvent(button, QEvent(QEvent.Type.Leave))
+                self.assertEqual(button.cursor().shape(), Qt.CursorShape.ArrowCursor)
+            finally:
+                window.close()
 
     def test_install_button_invokes_install_action(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
