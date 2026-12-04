@@ -3,7 +3,7 @@
 Gestor de contenido para librerías de **DAZ Studio** en Windows.
 
 Daz Manager conserva el flujo original de instalación y administración de assets.
-La interfaz principal utiliza PySide6 con el tema Dracula UI; la versión Tkinter se mantiene como respaldo histórico.
+La interfaz principal utiliza PySide6 con el tema Catppuccin Mocha y la familia de iconos Lucide Outline; la versión Tkinter se mantiene como respaldo histórico.
 
 ## Estado de la interfaz
 
@@ -15,7 +15,7 @@ La nueva GUI PySide6 conserva las cinco secciones de la aplicación original:
 - **Cuarentena:** restaurar archivos, eliminar carpetas definitivamente o vaciar elementos antiguos.
 - **Texturas:** escanear imágenes grandes, estimar ahorro y reducirlas con opción de cancelar.
 
-La nueva GUI utiliza la paleta **Dracula UI**. Los iconos se limitan a las cinco pestañas superiores; los botones de acción conservan solo sus etiquetas de texto. Las pestañas se pueden reorganizar y el orden elegido queda guardado. En Productos, los nombres comerciales tienen prioridad y los elementos se ordenan primero por estado (En prueba antes que Conservado). Los árboles permanecen contraídos hasta que se expanden manualmente.
+La nueva GUI utiliza la paleta **Catppuccin Mocha** y cinco iconos **Lucide Outline** en las pestañas superiores. Los botones de acción conservan solo sus etiquetas de texto. Las pestañas se pueden reorganizar y el orden elegido queda guardado. En Productos, los nombres comerciales tienen prioridad y los elementos se ordenan primero por estado (En prueba antes que Conservado). Los árboles permanecen contraídos hasta que se expanden manualmente.
 La lógica de negocio se conserva en `core/manager.py`. El código original Tkinter se mantiene como respaldo histórico en `archive/original-tkinter/`.
 
 ## Estructura
@@ -25,7 +25,7 @@ core/
   manager.py             Motor de lógica y operaciones
 ui/
   main_window.py         GUI Tkinter anterior
-  qt_main_window.py      Nueva GUI PySide6 con las cinco secciones originales
+  qt_main_window.py      GUI PySide6 con Catppuccin Mocha y Lucide Outline
 tests/                   Pruebas de estructura y GUI Qt
 daz_manager.py           Adaptador compatible del motor
 daz_manager_gui.py       Lanzador Tkinter anterior
