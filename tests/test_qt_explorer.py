@@ -59,7 +59,7 @@ class QtExplorerTests(unittest.TestCase):
             window = ExplorerWindow(library=root)
             try:
                 self.assertEqual(window._library_path, root.resolve())
-                self.assertEqual(window.filesystem_model.rootPath(), str(root.resolve()))
+                self.assertEqual(Path(window.filesystem_model.rootPath()), root.resolve())
                 self.assertTrue(marker.exists())
                 self.assertTrue(window.details_panel.isHidden())
                 self.assertEqual(window.filesystem_model._pool.maxThreadCount(), 2)
