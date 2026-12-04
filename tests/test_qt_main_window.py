@@ -107,6 +107,35 @@ class QtMainWindowTests(unittest.TestCase):
             finally:
                 window.close()
 
+    def test_identical_zip_disables_install_button_and_explains_why(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            window = DazManagerWindow(library=root, persist_library=False)
+            try:
+                window.zip_plan = [{
+                    "path": str(root / "AlreadyInstalled.zip"),
+                    "name": "Already Installed",
+                    "meta": {"nombre": "Already Installed"},
+                    "dims": [],
+                    "rows": [("People/Test/Test.duf", 2, "same")],
+                    "entries": {},
+                    "counts": {"new": 0, "same": 5233, "diff": 0},
+                }]
+                window._render_zip()
+                window.refresh_buttons()
+
+                self.assertFalse(window.install_button.isEnabled())
+                self.assertIn("ya está instalado", window.zip_info.text().casefold())
+                self.assertIn("QPushButton#AccentButton:disabled", window.styleSheet())
+                self.assertIn("ya existen iguales", window.install_button.toolTip().casefold())
+
+                with patch.object(window, "info") as show_info:
+                    window.on_install()
+                    show_info.assert_called_once()
+                    self.assertEqual(show_info.call_args.args[0], "Nada que instalar")
+            finally:
+                window.close()
+
     def test_zip_analysis_skips_texture_header_reads_in_original_mode(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
