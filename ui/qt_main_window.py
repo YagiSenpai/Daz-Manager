@@ -1844,6 +1844,7 @@ class DazManagerWindow(QMainWindow):
                     "No hay archivos nuevos ni archivos diferentes que instalar.",
                 )
             return
+
         new_count = sum(product["counts"]["new"] for product in plan)
         diff_count = sum(product["counts"]["diff"] for product in plan)
         max_side = (self.tex_group.checkedId() or None) if self.pillow else None
@@ -1852,8 +1853,10 @@ class DazManagerWindow(QMainWindow):
             choice = self.choose(
                 "Archivos que ya existen",
                 f"{diff_count} archivos ya existen con contenido DIFERENTE.\n\n"
-                "Sobrescribir: los originales se guardan en cuarentena y se pueden recuperar.\n"
-                "Omitir: esos archivos se dejan como están.",
+                "Sobrescribir: primero se creará y verificará una copia de cada original "
+                "en el respaldo de esta instalación.\n"
+                "Omitir: esos archivos se dejarán como están.\n"
+                "Si falla un respaldo, no se sobrescribirá ningún archivo del paquete.",
                 [("Sobrescribir", "over"), ("Omitir", "skip"), ("Cancelar", None)],
                 "warn",
                 1,
@@ -1861,9 +1864,13 @@ class DazManagerWindow(QMainWindow):
             if choice is None:
                 return
             overwrite = choice == "over"
+
         todo = new_count + (diff_count if overwrite else 0)
         if todo == 0:
-            self.info("Nada que instalar", "Solo había archivos distintos y elegiste omitirlos.")
+            self.info(
+                "Nada que instalar",
+                "Solo había archivos distintos y elegiste omitirlos.",
+            )
             return
         if not diff_count and not self.confirm(
             "Instalar",
@@ -1874,80 +1881,73 @@ class DazManagerWindow(QMainWindow):
 
         def work():
             results, errors = [], []
-            baseline = dm.load_baseline()
             for product in plan:
-                rows = [
-                    row for row in product["rows"]
-                    if row[2] == "new" or (overwrite and row[2] == "diff")
+                rows = product["rows"]
+                items = [
+                    (row[0], product["entries"][row[0]], row[2])
+                    for row in rows
                 ]
-                diffs = [row[0] for row in rows if row[2] == "diff"]
-                if diffs:
-                    dm.quarantine(self.lib, diffs, "reemplazados_" + product["name"])
-                items = [(row[0], product["entries"][row[0]]) for row in rows]
-                try:
-                    result = dm.install_entries(
-                        self.lib, product["path"], items, max_side
-                    )
-                except Exception as exc:
-                    errors.append(f"{product['name']}: {type(exc).__name__}: {exc}")
-                    continue
-                for rel, error in result["errores"][:5]:
-                    errors.append(f"{product['name']}: {rel}: {error}")
-                if len(result["errores"]) > 5:
-                    errors.append(
-                        f"{product['name']}: … y {len(result['errores']) - 5} errores más"
-                    )
-                written = result["escritos"]
-                if not written:
-                    continue
                 meta = product["meta"]
                 extra = {
                     "zip": product["path"],
-                    "zip_nombre": meta["zip_nombre"],
-                    "producto_id": meta["producto_id"],
-                    "parte": meta["parte"],
-                    "global_id": meta["global_id"],
+                    "zip_nombre": meta.get("zip_nombre"),
+                    "producto_id": meta.get("producto_id"),
+                    "parte": meta.get("parte"),
+                    "global_id": meta.get("global_id"),
                     "product_store_idx": meta.get("product_store_idx"),
                     "product_file_guid": meta.get("product_file_guid"),
                     "product_tags": meta.get("product_tags", []),
                     "install_types": meta.get("install_types", []),
                     "user_order_date": meta.get("user_order_date"),
                     "installer_date": meta.get("installer_date"),
-                    "estado": "prueba",
-                    "tamano": result["tam"],
                 }
-                if result["reducidas"]:
-                    extra["texturas"] = {
-                        "max": max_side,
-                        "reducidas": result["reducidas"],
-                        "ahorro": result["ahorro"],
-                    }
-                saved_name = dm.save_product(
-                    product["name"],
-                    written,
-                    "ZIP: " + Path(product["path"]).name,
-                    extra,
-                )
-                results.append((saved_name, len(written), list(written), result))
-                if baseline is not None:
-                    for rel in written:
-                        stat_result = os.stat(dm.lp(dm.target(self.lib, rel)))
-                        baseline[rel.lower()] = (rel, stat_result.st_size, stat_result.st_mtime_ns)
-            if baseline is not None:
-                dm.save_baseline(baseline)
+                try:
+                    result = dm.install_package_transaction(
+                        self.lib,
+                        product["path"],
+                        items,
+                        product["name"],
+                        "ZIP: " + Path(product["path"]).name,
+                        extra=extra,
+                        overwrite=overwrite,
+                        max_side=max_side,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(
+                        f"{product['name']}: {type(exc).__name__}: {exc}"
+                    )
+                    continue
+
+                if not result["escritos"]:
+                    continue
+                results.append((
+                    result["nombre"],
+                    len(result["escritos"]),
+                    list(result["escritos"]),
+                    result,
+                ))
             return results, errors
 
         def done(result):
             results, errors = result
             if errors:
-                self.info("Errores durante la instalación", "\n".join(errors), "error")
+                self.info(
+                    "Errores durante la instalación",
+                    "\n".join(errors),
+                    "error",
+                )
             if results:
-                note = f"Se instalaron {sum(row[1] for row in results)} archivos."
+                installed = sum(row[1] for row in results)
+                replaced = sum(len(row[3]["reemplazados"]) for row in results)
+                note = f"Se instalaron {installed} archivos."
+                if replaced:
+                    note += (
+                        f" Se reemplazaron {replaced} archivos; sus originales "
+                        "quedaron respaldados y verificados para poder restaurarlos."
+                    )
                 saved = sum(row[3]["ahorro"] for row in results)
                 if saved:
                     note += f" Texturas reducidas: ahorro de {dm.human(saved)}."
-                if overwrite and diff_count:
-                    note += " Los originales reemplazados están en cuarentena."
                 entries = []
                 for name, _count, rels, result_data in results:
                     extra_note = (
@@ -1956,13 +1956,17 @@ class DazManagerWindow(QMainWindow):
                         if result_data["reducidas"] else None
                     )
                     entries.append((name, rels, extra_note))
-                LocationsDialog(self, entries, "Instalado: dónde encontrarlo", note).exec()
+                LocationsDialog(
+                    self, entries, "Instalado: dónde encontrarlo", note
+                ).exec()
             elif not errors:
-                self.info("Instalación terminada", "No se instaló nada.")
+                self.info(
+                    "Instalación terminada",
+                    "No se instaló nada: los archivos ya estaban presentes o se omitieron.",
+                )
             self.load_zips(self.zip_paths)
 
-        self.run_bg(work, done, "Instalando...")
-
+        self.run_bg(work, done, "Instalando y verificando respaldos...")
     def on_zip_remove(self) -> None:
         products = dm.load_products()
         targets, shared_total = [], 0
