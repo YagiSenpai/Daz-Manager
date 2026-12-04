@@ -714,12 +714,20 @@ class DazManagerWindow(QMainWindow):
         style = QApplication.style()
         icons = {
             "Instalar en la librería": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "Quitar de la librería…": QStyle.StandardPixmap.SP_TrashIcon,
             "Elegir ZIP…": QStyle.StandardPixmap.SP_DialogOpenButton,
-            "Detectar instalación nueva": QStyle.StandardPixmap.SP_BrowserReload,
-            "Conservar": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "1. Crear / actualizar base": QStyle.StandardPixmap.SP_DialogSaveButton,
+            "2. Detectar instalación nueva": QStyle.StandardPixmap.SP_BrowserReload,
+            "Conservar como producto…": QStyle.StandardPixmap.SP_DialogApplyButton,
+            "Mandar a cuarentena…": QStyle.StandardPixmap.SP_TrashIcon,
             "Desinstalar…": QStyle.StandardPixmap.SP_TrashIcon,
+            "Conservar": QStyle.StandardPixmap.SP_DialogApplyButton,
             "Restaurar a la librería": QStyle.StandardPixmap.SP_DialogOpenButton,
+            "Eliminar definitivamente…": QStyle.StandardPixmap.SP_TrashIcon,
+            "Vaciar antiguas…": QStyle.StandardPixmap.SP_TrashIcon,
             "Escanear": QStyle.StandardPixmap.SP_BrowserReload,
+            "Reducir texturas…": QStyle.StandardPixmap.SP_FileIcon,
+            "Restaurar texturas…": QStyle.StandardPixmap.SP_DialogOpenButton,
             "Cancelar": QStyle.StandardPixmap.SP_BrowserStop,
         }
         for button in self.findChildren(InteractiveButton):
