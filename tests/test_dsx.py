@@ -38,6 +38,30 @@ def write_zip(path: Path, files: dict[str, str]) -> None:
 
 
 class DsxPackageTests(unittest.TestCase):
+    def test_repository_asset_archives_are_scannable(self) -> None:
+        sample_names = (
+            "Character_ligero.zip",
+            "Cloth_ligero.zip",
+            "Hair_ligero.zip",
+            "Pose_ligero.zip",
+        )
+        for sample_name in sample_names:
+            with self.subTest(archive=sample_name):
+                archive = dm.APP_DIR / sample_name
+                self.assertTrue(archive.is_file(), f"Falta la muestra versionada: {sample_name}")
+
+                entries = dm.zip_entries(archive)
+                meta = dm.zip_meta(archive)
+
+                self.assertTrue(entries, f"No se encontraron archivos de contenido en {sample_name}")
+                destinations = [entry["rel"].casefold() for entry in entries]
+                self.assertEqual(
+                    len(destinations),
+                    len(set(destinations)),
+                    f"Hay destinos duplicados al analizar {sample_name}",
+                )
+                self.assertEqual(meta["zip_nombre"], sample_name)
+
     def test_root_manifest_and_supplement_are_parsed(self) -> None:
         archive = Path(tempfile.gettempdir()) / "unused"
         with tempfile.TemporaryDirectory() as folder:
