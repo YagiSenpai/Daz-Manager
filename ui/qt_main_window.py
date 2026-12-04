@@ -2019,8 +2019,9 @@ class DazManagerWindow(QMainWindow):
 
                 if not result["escritos"]:
                     continue
+                display_name = str(meta.get("nombre") or product["name"])
                 results.append((
-                    result["nombre"],
+                    display_name,
                     len(result["escritos"]),
                     list(result["escritos"]),
                     result,
