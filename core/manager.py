@@ -1338,6 +1338,10 @@ def _zip_member_sha256(archive, info):
     return size, digest.hexdigest()
 
 
+def _commit_install_temp(tmp, dst):
+    """Publica un archivo temporal en su destino mediante sustitución atómica."""
+    os.replace(lp(tmp), lp(dst))
+
 def _write_zip_member_temp(archive, info, dst, rel, max_side, installation_id, source_size, source_hash):
     """Escribe y verifica un temporal junto al destino; todavía no lo publica."""
     tmp = dst.with_name(dst.name + ".dazmgr-" + installation_id + ".tmp")
@@ -1792,7 +1796,7 @@ def install_package_transaction(
                 record["status"] = "committing"
                 _save_installation_manifest(manifest_path, manifest)
                 try:
-                    os.replace(lp(tmp), lp(dst))
+                    _commit_install_temp(tmp, dst)
                 finally:
                     try:
                         os.remove(lp(tmp))
