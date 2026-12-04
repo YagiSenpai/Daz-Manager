@@ -538,6 +538,12 @@ class DazManagerWindow(QMainWindow):
                 background: {PURPLE}; color: {DARK}; font-weight: bold;
             }}
             QPushButton#AccentButton:hover {{ background: {PINK}; }}
+            QPushButton#AccentButton:disabled {{
+                background: {DARK}; color: {COMMENT}; border-color: {LINE};
+            }}
+            QPushButton#AccentButton:disabled:hover {{
+                background: {DARK}; color: {COMMENT}; border-color: {LINE};
+            }}
             QPushButton#DangerButton {{
                 background: {RED}; color: {DARK}; font-weight: bold;
             }}
@@ -1767,15 +1773,26 @@ class DazManagerWindow(QMainWindow):
         self.fill_tree(self.zip_tree, products, select_first=True)
         if not plan:
             self.zip_info.clear()
+            self.install_button.setToolTip("Analiza uno o varios ZIP para comprobar qué archivos se pueden instalar.")
             return
+
         message = f"{len(plan)} ZIP · {total_new} archivos nuevos"
         if total_same:
             message += f" · {total_same} ya existen iguales"
         if total_diff:
             message += f" · {total_diff} existen distintos"
+        if total_new == 0 and total_diff == 0:
+            message += "\\nTodo el contenido ya está instalado. No hay archivos que copiar."
+            self.install_button.setToolTip(
+                "No hay archivos nuevos ni diferentes. Todos los archivos del ZIP ya existen iguales en la biblioteca."
+            )
+        else:
+            self.install_button.setToolTip(
+                "Instala los archivos nuevos y permite reemplazar los que tienen contenido diferente."
+            )
         if texture_count:
             message += (
-                f"\nTexturas: {texture_count} se reducirán a máx. {limit} px · "
+                f"\\nTexturas: {texture_count} se reducirán a máx. {limit} px · "
                 f"{dm.human(old_size)} → ~{dm.human(new_size)}"
             )
         self.zip_info.setText(message)
@@ -1786,6 +1803,20 @@ class DazManagerWindow(QMainWindow):
             if product["counts"]["new"] or product["counts"]["diff"]
         ]
         if not plan:
+            same_count = sum(
+                product["counts"].get("same", 0) for product in self.zip_plan
+            )
+            if same_count:
+                self.info(
+                    "Nada que instalar",
+                    f"El análisis encontró {same_count} archivos y todos ya existen "
+                    "iguales en la biblioteca. No es necesario copiarlos otra vez.",
+                )
+            else:
+                self.info(
+                    "Nada que instalar",
+                    "No hay archivos nuevos ni archivos diferentes que instalar.",
+                )
             return
         new_count = sum(product["counts"]["new"] for product in plan)
         diff_count = sum(product["counts"]["diff"] for product in plan)
