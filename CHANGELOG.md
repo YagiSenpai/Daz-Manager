@@ -49,7 +49,8 @@ Este registro documenta las iteraciones principales, los problemas detectados y 
 - Los árboles quedan contraídos por defecto y se expanden manualmente.
 - Las pestañas son reorganizables y el orden queda guardado en la configuración local. El orden inicial conserva la prioridad funcional de las cinco secciones.
 - Productos prioriza «En prueba», luego «Conservado» y, por último, registros históricos sin estado.
-- Se añaden iconos estándar sencillos que acompañan los títulos.
+- Los iconos quedan limitados a las cinco pestañas superiores; los botones de acción usan exclusivamente etiquetas de texto.
+- Se documentan paletas candidatas (Tokyo Night, Catppuccin Mocha, Nord, One Dark y Gruvbox Dark) y familias de iconos para comparar antes de cambiar el tema activo.
 - Se retiran del repositorio archivos de estado de una biblioteca concreta, archivos de inventario, paquetes DAZ reales usados como muestras, la librería sombra, una instantánea duplicada con bytecode y lanzadores redundantes. Los tests usan paquetes sintéticos generados en memoria temporal.
 
 Esta iteración sigue en revisión y no representa una Release oficial. Falta probar la instalación y restauración en una biblioteca DAZ real, además de validar junctions y paquetes DAZ de distintos tipos. Los respaldos se conservan vinculados al manifiesto de cada instalación.
