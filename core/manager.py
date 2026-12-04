@@ -1892,9 +1892,9 @@ def install_package_transaction(
                     )
                 else:
                     rollback_note = " Los cambios de esta operación fueron revertidos."
-        except Exception as rollback_exc:  # noqa: BLE001
             else:
                 shutil.rmtree(lp(transaction_dir), ignore_errors=True)
+        except Exception as rollback_exc:  # noqa: BLE001
             rollback_note = (
                 " No se pudo completar la reversión automática: "
                 f"{type(rollback_exc).__name__}: {rollback_exc}"
