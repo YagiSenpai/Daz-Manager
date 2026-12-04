@@ -342,7 +342,7 @@ La siguiente fase debe cubrir al menos estos casos:
 18. Biblioteca grande: el análisis y la GUI deben terminar o informar de forma útil; no debe existir una carga indefinida.
 19. Rutas con enlaces o puntos de reanálisis: deben respetar la política de seguridad de rutas.
 20. ZIP duplicados en una selección múltiple: los conflictos de destino deben mostrarse antes de copiar.
-21. Manifest.dsx con suplemento raíz: deben extraerse GlobalID, ProductName, ProductStoreIDX, ProductFileGuid, ProductTags e InstallTypes cuando existan.
+21. Manifest.dsx y Supplement.dsx en la raíz: deben extraerse GlobalID, ProductName, ProductStoreIDX, ProductFileGuid, ProductTags e InstallTypes cuando existan.
 22. Manifiestos raíz duplicados, XML malformado, DTD/ENTITY, rutas ausentes o destinos duplicados: debe bloquearse el análisis sin modificar la biblioteca.
 23. Manifest.dsx con referencias relativas a Content, con o sin carpeta envoltorio: cada referencia válida debe resolverse a la ruta final correcta.
 24. Supplement.dsx con InstallTypes=Software, Plugin o un tipo desconocido: debe bloquearse antes de instalar contenido en la biblioteca.
