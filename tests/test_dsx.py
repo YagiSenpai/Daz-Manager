@@ -38,29 +38,32 @@ def write_zip(path: Path, files: dict[str, str]) -> None:
 
 
 class DsxPackageTests(unittest.TestCase):
-    def test_repository_asset_archives_are_scannable(self) -> None:
-        sample_names = (
-            "Character_ligero.zip",
-            "Cloth_ligero.zip",
-            "Hair_ligero.zip",
-            "Pose_ligero.zip",
-        )
-        for sample_name in sample_names:
-            with self.subTest(archive=sample_name):
-                archive = dm.APP_DIR / sample_name
-                self.assertTrue(archive.is_file(), f"Falta la muestra versionada: {sample_name}")
+    def test_synthetic_asset_archives_are_scannable(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            for category in ("Character", "Clothing", "Hair", "Pose"):
+                with self.subTest(category=category):
+                    archive = Path(folder) / f"{category}.zip"
+                    supplement = (
+                        '<?xml version="1.0" encoding="UTF-8"?>'
+                        '<ProductSupplement VERSION="0.1">'
+                        f'<ProductName VALUE="Commercial {category}"/>'
+                        '<InstallTypes VALUE="Content"/>'
+                        '</ProductSupplement>'
+                    )
+                    write_zip(archive, {
+                        "Supplement.dsx": supplement,
+                        f"Content/People/Test/{category}.duf": "{}",
+                        f"Content/Runtime/Support/{category}.dsx": "<Metadata/>",
+                    })
 
-                entries = dm.zip_entries(archive)
-                meta = dm.zip_meta(archive)
+                    entries = dm.zip_entries(archive)
+                    meta = dm.zip_meta(archive)
 
-                self.assertTrue(entries, f"No se encontraron archivos de contenido en {sample_name}")
-                destinations = [entry["rel"].casefold() for entry in entries]
-                self.assertEqual(
-                    len(destinations),
-                    len(set(destinations)),
-                    f"Hay destinos duplicados al analizar {sample_name}",
-                )
-                self.assertEqual(meta["zip_nombre"], sample_name)
+                    self.assertTrue(entries)
+                    destinations = [entry["rel"].casefold() for entry in entries]
+                    self.assertEqual(len(destinations), len(set(destinations)))
+                    self.assertEqual(meta["zip_nombre"], f"{category}.zip")
+                    self.assertEqual(meta["nombre"], f"Commercial {category}")
 
     def test_root_manifest_and_supplement_are_parsed(self) -> None:
         archive = Path(tempfile.gettempdir()) / "unused"
