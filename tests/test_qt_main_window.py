@@ -133,6 +133,86 @@ class QtMainWindowTests(unittest.TestCase):
             finally:
                 window.close()
 
+    def test_install_action_uses_transactional_manager_api(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            window = DazManagerWindow(library=root, persist_library=False)
+            result = {
+                "instalacion_id": "a" * 32,
+                "nombre": "Test",
+                "escritos": ["People/Test/Test.duf"],
+                "identicos": [],
+                "omitidos": [],
+                "reemplazados": [],
+                "errores": [],
+                "reducidas": 0,
+                "ahorro": 0,
+                "tam": 2,
+                "manifest": str(root / "manifest.json"),
+            }
+            window.zip_plan = [{
+                "counts": {"new": 1, "same": 0, "diff": 0},
+                "rows": [("People/Test/Test.duf", 2, "new")],
+                "name": "Test",
+                "path": str(root / "Test.zip"),
+                "entries": {"People/Test/Test.duf": "Content/People/Test/Test.duf"},
+                "meta": {"zip_nombre": "Test.zip", "global_id": "global-id"},
+            }]
+            try:
+                with (
+                    patch.object(window, "confirm", return_value=True),
+                    patch.object(window, "run_bg", side_effect=lambda work, _done, *_args: work()),
+                    patch.object(dm, "install_package_transaction", return_value=result) as transaction,
+                ):
+                    window.on_install()
+
+                transaction.assert_called_once()
+                args, kwargs = transaction.call_args
+                self.assertEqual(args[0], root)
+                self.assertEqual(
+                    args[2],
+                    [("People/Test/Test.duf", "Content/People/Test/Test.duf", "new")],
+                )
+                self.assertFalse(kwargs["overwrite"])
+                self.assertEqual(kwargs["extra"]["global_id"], "global-id")
+            finally:
+                window.close()
+
+    def test_transactional_product_removal_uses_rollback_api(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            window = DazManagerWindow(library=root, persist_library=False)
+            products = {
+                "Test": {
+                    "nombre": "Test",
+                    "estado": "prueba",
+                    "instalacion_id": "b" * 32,
+                    "archivos": ["People/Test/Test.duf"],
+                }
+            }
+            rollback_result = {
+                "restaurados": [],
+                "eliminados": ["People/Test/Test.duf"],
+                "compartidos": [],
+                "conflictos": [],
+            }
+            try:
+                with (
+                    patch.object(window, "root_of", return_value="Test"),
+                    patch.object(window, "confirm", return_value=True),
+                    patch.object(window, "daz_ok", return_value=True),
+                    patch.object(dm, "load_products", return_value=products),
+                    patch.object(dm, "rollback_installation", return_value=rollback_result) as rollback,
+                    patch.object(window, "run_bg", side_effect=lambda work, _done, *_args: work()),
+                ):
+                    window.on_prod_remove()
+
+                rollback.assert_called_once_with(
+                    root, "b" * 32, remove_product_record=True
+                )
+            finally:
+                window.close()
+
     def test_identical_zip_disables_install_button_and_explains_why(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
