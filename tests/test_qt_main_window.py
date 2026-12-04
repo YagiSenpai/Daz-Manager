@@ -118,8 +118,9 @@ class QtMainWindowTests(unittest.TestCase):
 
             window = DazManagerWindow(library=library, persist_library=False)
             try:
+                with patch.object(window, "_save_cfg"):
+                    window.tex_radios[0].setChecked(True)
                 with (
-                    patch.object(window.tex_group, "checkedId", return_value=0),
                     patch.object(dm, "load_products", return_value={}),
                     patch.object(dm, "zip_texture_dims") as texture_dims,
                 ):
