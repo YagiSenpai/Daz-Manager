@@ -1079,14 +1079,23 @@ class DazManagerWindow(QMainWindow):
         value = item.data(0, Qt.ItemDataRole.UserRole)
         return value if isinstance(value, str) else item.text(0)
 
-    @staticmethod
-    def _product_label(name: str, data: Optional[dict[str, Any]] = None) -> str:
+    def _product_label(
+        self,
+        name: str,
+        data: Optional[dict[str, Any]] = None,
+    ) -> str:
         data = data if isinstance(data, dict) else {}
-        return str(
-            data.get("nombre_comercial")
-            or data.get("product_name")
-            or name
-        )
+        explicit_name = data.get("nombre_comercial") or data.get("product_name")
+        if explicit_name:
+            return str(explicit_name)
+        if self.lib is not None and data.get("archivos"):
+            try:
+                commercial_name = guess_name(data["archivos"], self.lib)
+            except (OSError, TypeError, ValueError):
+                commercial_name = None
+            if commercial_name:
+                return commercial_name
+        return name
 
     def fill_tree(
         self,
@@ -2225,7 +2234,13 @@ class DazManagerWindow(QMainWindow):
         name = name.strip() or self._suggest_name()
 
         def work():
-            saved = dm.save_product(name, pending["new"], "instalación detectada")
+            commercial_name = guess_name(pending["new"], self.lib)
+            saved = dm.save_product(
+                name,
+                pending["new"],
+                "instalación detectada",
+                extra={"nombre_comercial": commercial_name or name},
+            )
             new_baseline = {key: value for key, value in pending["base"].items() if key in pending["cur"]}
             for rel in pending["new"] + pending["changed"]:
                 new_baseline[rel.lower()] = pending["cur"][rel.lower()]
@@ -2235,7 +2250,9 @@ class DazManagerWindow(QMainWindow):
         def done(saved):
             self.pending = {}
             self._clear(self.new_tree)
-            self.new_info.setText(f"Producto «{saved}» conservado y añadido a la base.")
+            saved_data = dm.load_products().get(saved, {})
+            label = self._product_label(saved, saved_data)
+            self.new_info.setText(f"Producto «{label}» conservado y añadido a la base.")
             self.refresh_buttons()
 
         self.run_bg(work, done, "Guardando...")
