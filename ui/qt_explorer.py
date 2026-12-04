@@ -7,6 +7,7 @@ anterior. Solo navega y muestra información; no modifica archivos DAZ.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from collections import OrderedDict
@@ -44,7 +45,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
-    QSizePolicy,
     QSplitter,
     QTreeView,
     QVBoxLayout,
@@ -146,6 +146,7 @@ class ThumbnailFileSystemModel(QFileSystemModel):
         )
 
         self._cache: OrderedDict[str, QIcon] = OrderedDict()
+        self._failed: OrderedDict[str, None] = OrderedDict()
         self._in_flight: set[str] = set()
         self._signals = _ThumbnailSignals(self)
         self._signals.loaded.connect(
@@ -177,7 +178,8 @@ class ThumbnailFileSystemModel(QFileSystemModel):
                 if icon is not None:
                     self._cache.move_to_end(key)
                     return icon
-                self._request_thumbnail(thumbnail)
+                if key not in self._failed:
+                    self._request_thumbnail(thumbnail)
 
         return super().data(index, role)
 
@@ -198,8 +200,15 @@ class ThumbnailFileSystemModel(QFileSystemModel):
             icon = QIcon(QPixmap.fromImage(image))
             self._cache[key] = icon
             self._cache.move_to_end(key)
+            self._failed.pop(key, None)
             while len(self._cache) > THUMBNAIL_CACHE_LIMIT:
                 self._cache.popitem(last=False)
+        else:
+            # Evita volver a intentar en cada repintado una miniatura dañada.
+            self._failed[key] = None
+            self._failed.move_to_end(key)
+            while len(self._failed) > THUMBNAIL_CACHE_LIMIT:
+                self._failed.popitem(last=False)
 
         index = self.index(str(Path(path).with_suffix("")))
         if index.isValid():
@@ -661,7 +670,7 @@ class ExplorerWindow(QMainWindow):
             config["library"] = path
             dm.CONFIG.parent.mkdir(parents=True, exist_ok=True)
             dm.CONFIG.write_text(
-                __import__("json").dumps(config, indent=2, ensure_ascii=False),
+                json.dumps(config, indent=2, ensure_ascii=False),
                 encoding="utf-8",
             )
         except (OSError, ValueError, TypeError):
