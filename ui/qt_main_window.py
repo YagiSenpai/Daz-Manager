@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
+    QStyle,
     QStyleFactory,
 )
 
@@ -174,17 +175,28 @@ def _save_crc_cache(cache: dict[str, list[int]]) -> None:
             pass
 
 
-def guess_name(rels: list[str]) -> Optional[str]:
-    """Adivina el nombre del producto por su archivo Runtime/Support/*.dsx."""
-    for rel in rels:
-        parts = rel.split("/")
+def guess_name(rels: list[str], library: Optional[Path] = None) -> Optional[str]:
+    """Obtiene el nombre comercial desde Runtime/Support/*.dsx cuando existe."""
+    for rel in sorted(rels, key=str.casefold):
+        parts = rel.replace("\\", "/").split("/")
         if (
-            len(parts) >= 3
-            and parts[0].casefold() == "runtime"
-            and parts[1].casefold() == "support"
-            and parts[-1].casefold().endswith(".dsx")
+            len(parts) < 3
+            or parts[0].casefold() != "runtime"
+            or parts[1].casefold() != "support"
+            or not parts[-1].casefold().endswith(".dsx")
         ):
-            return Path(parts[-1]).stem
+            continue
+        raw = b""
+        if library is not None:
+            path = Path(library).joinpath(*parts)
+            try:
+                if path.is_file() and path.stat().st_size <= dm.MAX_DSX_BYTES:
+                    raw = path.read_bytes()
+            except OSError:
+                pass
+        name = dm.dsx_product_name(raw, parts[-1])
+        if name:
+            return name
     return None
 
 
@@ -651,12 +663,34 @@ class DazManagerWindow(QMainWindow):
 
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(False)
+        self.tabs.setMovable(True)
         self.tabs.currentChanged.connect(self._on_tab)
         self._tab_zip()
         self._tab_manual()
         self._tab_products()
         self._tab_quarantine()
         self._tab_textures()
+
+        self._tab_widgets = {
+            "Instalar ZIP": self.zip_tab,
+            "Detección manual": self.manual_tab,
+            "Productos": self.products_tab,
+            "Cuarentena": self.quarantine_tab,
+            "Texturas": self.textures_tab,
+        }
+        style = QApplication.style()
+        tab_icons = {
+            "Instalar ZIP": QStyle.StandardPixmap.SP_DialogOpenButton,
+            "Detección manual": QStyle.StandardPixmap.SP_ComputerIcon,
+            "Productos": QStyle.StandardPixmap.SP_DirIcon,
+            "Cuarentena": QStyle.StandardPixmap.SP_TrashIcon,
+            "Texturas": QStyle.StandardPixmap.SP_FileDialogDetailedView,
+        }
+        for title, standard_icon in tab_icons.items():
+            index = self.tabs.indexOf(self._tab_widgets[title])
+            self.tabs.setTabIcon(index, style.standardIcon(standard_icon))
+        self._restore_tab_order()
+        self.tabs.tabBar().tabMoved.connect(self._save_tab_order)
         root.addWidget(self.tabs, 1)
 
         self.setCentralWidget(central)
@@ -673,6 +707,31 @@ class DazManagerWindow(QMainWindow):
         self.cancel_button.clicked.connect(self._cancel_tex)
         self.statusBar().addPermanentWidget(self.cancel_button)
         self.refresh_buttons()
+
+    def _restore_tab_order(self) -> None:
+        """Restaura el orden personalizado de pestañas guardado en config.json."""
+        try:
+            saved_order = dm.load_config().get("tab_order", [])
+        except (OSError, ValueError, AttributeError):
+            return
+        if not isinstance(saved_order, list):
+            return
+        tab_bar = self.tabs.tabBar()
+        previous_block = tab_bar.blockSignals(True)
+        try:
+            for target_index, title in enumerate(saved_order):
+                widget = self._tab_widgets.get(title) if isinstance(title, str) else None
+                if widget is None:
+                    continue
+                current_index = self.tabs.indexOf(widget)
+                if current_index >= 0 and current_index != target_index:
+                    tab_bar.moveTab(current_index, target_index)
+        finally:
+            tab_bar.blockSignals(previous_block)
+
+    def _save_tab_order(self, *_args: Any) -> None:
+        order = [self.tabs.tabText(i) for i in range(self.tabs.count())]
+        self._save_cfg(tab_order=order)
 
     def _register_button(
         self,
@@ -779,6 +838,7 @@ class DazManagerWindow(QMainWindow):
 
     def _tab_zip(self) -> None:
         tab = QWidget()
+        self.zip_tab = tab
         layout = QVBoxLayout(tab)
         layout.setContentsMargins(14, 12, 14, 12)
         self.tabs.addTab(tab, "Instalar ZIP")
@@ -843,6 +903,7 @@ class DazManagerWindow(QMainWindow):
 
     def _tab_manual(self) -> None:
         tab = QWidget()
+        self.manual_tab = tab
         layout = QVBoxLayout(tab)
         layout.setContentsMargins(14, 12, 14, 12)
         self.tabs.addTab(tab, "Detección manual")
@@ -874,6 +935,7 @@ class DazManagerWindow(QMainWindow):
 
     def _tab_products(self) -> None:
         tab = QWidget()
+        self.products_tab = tab
         layout = QVBoxLayout(tab)
         layout.setContentsMargins(14, 12, 14, 12)
         self.tabs.addTab(tab, "Productos")
@@ -902,6 +964,7 @@ class DazManagerWindow(QMainWindow):
 
     def _tab_quarantine(self) -> None:
         tab = QWidget()
+        self.quarantine_tab = tab
         layout = QVBoxLayout(tab)
         layout.setContentsMargins(14, 12, 14, 12)
         self.tabs.addTab(tab, "Cuarentena")
@@ -925,6 +988,7 @@ class DazManagerWindow(QMainWindow):
 
     def _tab_textures(self) -> None:
         tab = QWidget()
+        self.textures_tab = tab
         layout = QVBoxLayout(tab)
         layout.setContentsMargins(14, 12, 14, 12)
         self.tabs.addTab(tab, "Texturas")
@@ -988,6 +1052,15 @@ class DazManagerWindow(QMainWindow):
             item = item.parent()
         value = item.data(0, Qt.ItemDataRole.UserRole)
         return value if isinstance(value, str) else item.text(0)
+
+    @staticmethod
+    def _product_label(name: str, data: Optional[dict[str, Any]] = None) -> str:
+        data = data if isinstance(data, dict) else {}
+        return str(
+            data.get("nombre_comercial")
+            or data.get("product_name")
+            or name
+        )
 
     def fill_tree(
         self,
@@ -1070,8 +1143,7 @@ class DazManagerWindow(QMainWindow):
         tree.setUpdatesEnabled(True)
         if select_first and products:
             tree.setCurrentItem(tree.topLevelItem(0))
-        if tree.topLevelItemCount():
-            tree.expandToDepth(0)
+        # Los productos y directorios quedan contraídos; el usuario los abre a demanda.
 
     def _update_tree_detail(self, tree: QTreeWidget) -> None:
         item = tree.currentItem()
@@ -1551,29 +1623,30 @@ class DazManagerWindow(QMainWindow):
     def _on_tab(self, index: int) -> None:
         if self.busy:
             return
-        if index == 2:
+        widget = self.tabs.widget(index)
+        if widget is self.products_tab:
             self.refresh_products()
-        elif index == 3:
+        elif widget is self.quarantine_tab:
             self.refresh_quarantine()
 
     def _refresh_current(self) -> None:
         if self.busy or self.lib is None:
             return
-        index = self.tabs.currentIndex()
-        if index == 0 and self.zip_paths:
+        widget = self.tabs.currentWidget()
+        if widget is self.zip_tab and self.zip_paths:
             self.load_zips(self.zip_paths)
-        elif index == 2:
+        elif widget is self.products_tab:
             self.refresh_products()
-        elif index == 3:
+        elif widget is self.quarantine_tab:
             self.refresh_quarantine()
 
     def _on_delete_key(self) -> None:
         if self.busy or self.lib is None:
             return
-        index = self.tabs.currentIndex()
-        if index == 2:
+        widget = self.tabs.currentWidget()
+        if widget is self.products_tab:
             self.on_prod_remove()
-        elif index == 3:
+        elif widget is self.quarantine_tab:
             self.on_q_delete()
 
     def _cancel_tex(self) -> None:
@@ -1891,6 +1964,7 @@ class DazManagerWindow(QMainWindow):
                 extra = {
                     "zip": product["path"],
                     "zip_nombre": meta.get("zip_nombre"),
+                    "nombre_comercial": meta.get("nombre") or product["name"],
                     "producto_id": meta.get("producto_id"),
                     "parte": meta.get("parte"),
                     "global_id": meta.get("global_id"),
@@ -2085,7 +2159,7 @@ class DazManagerWindow(QMainWindow):
             self.new_info.setText(
                 f"{len(result['new'])} archivos nuevos ({dm.human(total)})." + extra
             )
-            name = guess_name(result["new"]) or "Instalación detectada"
+            name = guess_name(result["new"], self.lib) or "Instalación detectada"
             rows = [(rel, result["sizes"][rel], "new") for rel in result["new"]]
             self.fill_tree(
                 self.new_tree,
@@ -2102,7 +2176,7 @@ class DazManagerWindow(QMainWindow):
         self.run_bg(work, done, "Comparando con la base...")
 
     def _suggest_name(self) -> str:
-        return guess_name(self.pending["new"]) or f"instalacion_{dm.stamp()}"
+        return guess_name(self.pending["new"], self.lib) or f"instalacion_{dm.stamp()}"
 
     def on_keep(self) -> None:
         pending = self.pending
@@ -2203,8 +2277,9 @@ class DazManagerWindow(QMainWindow):
                 product_id = data.get("producto_id")
                 if product_id and data.get("parte") and data["parte"] > 1:
                     product_id = f"{product_id} (parte {data['parte']})"
+                display_name = self._product_label(name, data)
                 meta = {
-                    "nombre": name,
+                    "nombre": display_name,
                     "zip": data.get("zip_nombre"),
                     "producto": product_id,
                     "fecha": date_text,
@@ -2214,12 +2289,22 @@ class DazManagerWindow(QMainWindow):
                 }
                 output.append({
                     "key": name,
-                    "name": name,
+                    "name": display_name,
                     "rows": rows,
                     "summary": summary,
                     "tag": tag,
                     "meta": meta,
+                    "_status_priority": {"prueba": 0, "conservado": 1}.get(state_text, 2),
                 })
+            output.sort(
+                key=lambda product: (
+                    product["_status_priority"],
+                    product["name"].casefold(),
+                    str(product["key"]).casefold(),
+                )
+            )
+            for product in output:
+                product.pop("_status_priority", None)
             return output
 
         def done(products):
@@ -2243,8 +2328,9 @@ class DazManagerWindow(QMainWindow):
         if data is None:
             self.info("Productos", "Elige un producto de la lista.")
             return
+        label = self._product_label(name, data)
         if data.get("estado") == "conservado":
-            self.info("Productos", f"«{name}» ya está conservado.")
+            self.info("Productos", f"«{label}» ya está conservado.")
             return
 
         def work():
@@ -2254,7 +2340,7 @@ class DazManagerWindow(QMainWindow):
             self.refresh_products()
             self.info(
                 "Producto conservado",
-                f"«{name}» quedó conservado. La BASE se actualizó con sus archivos "
+                f"«{label}» quedó conservado. La BASE se actualizó con sus archivos "
                 "en este momento, no durante la instalación de prueba.",
             )
 
@@ -2270,11 +2356,13 @@ class DazManagerWindow(QMainWindow):
             self.refresh_products()
             return
 
-        installation_id = products[name].get("instalacion_id")
+        product_data = products[name]
+        label = self._product_label(name, product_data)
+        installation_id = product_data.get("instalacion_id")
         if installation_id:
-            owned_count = len(products[name].get("archivos", []))
+            owned_count = len(product_data.get("archivos", []))
             message = (
-                f"Se desinstalará «{name}» mediante su registro de instalación.\n\n"
+                f"Se desinstalará «{label}» mediante su registro de instalación.\n\n"
                 f"Se revisarán {owned_count} archivos:\n"
                 "• Los archivos nuevos que sigan intactos se retirarán.\n"
                 "• Los archivos reemplazados recuperarán su respaldo verificado.\n"
@@ -2307,7 +2395,7 @@ class DazManagerWindow(QMainWindow):
                     )
                 else:
                     message = (
-                        f"«{name}» se desinstaló. "
+                        f"«{label}» se desinstaló. "
                         f"Restaurados: {len(result['restaurados'])}; "
                         f"archivos nuevos retirados: {len(result['eliminados'])}."
                     )
@@ -2330,7 +2418,7 @@ class DazManagerWindow(QMainWindow):
 
         existing_set = set(existing)
         notes, detail = [], []
-        message = f"Se moverán {len(existing)} archivos de «{name}» a cuarentena."
+        message = f"Se moverán {len(existing)} archivos de «{label}» a cuarentena."
         gone = [rel for rel in safe if rel not in existing_set]
         if gone:
             notes.append(f"{len(gone)} archivos del producto ya no estaban en la librería.")
@@ -2356,7 +2444,7 @@ class DazManagerWindow(QMainWindow):
             return
 
         def work():
-            _dest, moved, errors = dm.quarantine(self.lib, existing, name)
+            _dest, moved, errors = dm.quarantine(self.lib, existing, label)
             dm.forget(moved)
             return moved, errors
 
@@ -2373,7 +2461,9 @@ class DazManagerWindow(QMainWindow):
         if not rels:
             self.info("Productos", "Elige un producto de la lista.")
             return
-        LocationsDialog(self, [(name, rels, None)], f"Dónde está: {name}").exec()
+        data = dm.load_products().get(name, {})
+        label = self._product_label(name, data)
+        LocationsDialog(self, [(label, rels, None)], f"Dónde está: {label}").exec()
 
     def on_prod_reduce(self) -> None:
         name = self.root_of(self.prod_tree)
@@ -2381,9 +2471,10 @@ class DazManagerWindow(QMainWindow):
         if not rels:
             self.info("Productos", "Elige un producto de la lista.")
             return
+        label = self._product_label(name, dm.load_products().get(name, {}))
         limit = self.choose(
             "Reducir texturas",
-            f"Tamaño máximo para las texturas de «{name}».\n"
+            f"Tamaño máximo para las texturas de «{label}».\n"
             "Se comprimen en su sitio, sin respaldo (puedes volver a sacarlas del ZIP original).",
             [("2048 px", 2048), ("1024 px", 1024), ("Cancelar", None)],
             "ask",
@@ -2424,6 +2515,7 @@ class DazManagerWindow(QMainWindow):
         if data is None:
             self.info("Productos", "Elige un producto de la lista.")
             return
+        label = self._product_label(name, data)
         if not data.get("zip"):
             self.info(
                 "Restaurar texturas",
@@ -2484,7 +2576,7 @@ class DazManagerWindow(QMainWindow):
             self.info("Texturas", "\n".join(lines), "warn" if result["errores"] else "info")
             if after:
                 after(result)
-            if self.tabs.currentIndex() == 2:
+            if self.tabs.currentWidget() is self.products_tab:
                 self.refresh_products()
 
         self.run_bg(
@@ -2590,8 +2682,10 @@ class DazManagerWindow(QMainWindow):
             self.info("Productos", "Elige un producto de la lista.")
             return
 
+        label = self._product_label(name, products[name])
+
         def work():
-            return name, products[name], dm.leftovers(
+            return label, products[name], dm.leftovers(
                 self.lib, products[name]["archivos"], products, {name}
             )
 
@@ -2786,7 +2880,7 @@ class DazManagerWindow(QMainWindow):
         def done(result):
             count, freed = result
             self.info("Cuarentena", f"Se eliminaron {count} carpeta(s) y se liberaron {dm.human(freed)}.")
-            if self.tabs.currentIndex() == 3:
+            if self.tabs.currentWidget() is self.quarantine_tab:
                 self.refresh_quarantine()
 
         self.run_bg(lambda: dm.purge_quarantine(days), done, "Vaciando cuarentena...")
